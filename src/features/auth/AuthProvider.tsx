@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { IS_DEMO_MODE } from '@/constants/config';
-import { clearScopedValues, setCacheScope } from '@/database';
+import { clearScopedValues, readValue, setCacheScope, writeValue } from '@/database';
 import { setApiToken, setUnauthorizedHandler } from '@/services/api-client';
 import { login as loginService, logout as logoutService } from '@/services/auth-service';
 import { queryClient } from '@/services/query-client';
@@ -11,8 +11,16 @@ import {
   saveSecureValue,
   SESSION_STORAGE_KEY,
 } from '@/services/secure-store';
+import type { LocalFarmerAccount } from '@/types/farm';
 import type { AuthSession, User } from '@/types';
-import { AuthContext, type AuthStatus, type AuthContextValue } from './auth-context';
+import {
+  AuthContext,
+  type AuthStatus,
+  type AuthContextValue,
+  type RegisterFarmerInput,
+} from './auth-context';
+
+const LOCAL_FARMERS_KEY = 'pathotrace_local_farmers_v1';
 
 function isValidSession(value: unknown): value is AuthSession {
   if (!value || typeof value !== 'object') return false;
@@ -89,7 +97,79 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearLocalSession]);
 
   const login = useCallback(async (identifier: string, password: string) => {
+    const normalized = identifier.trim().toLowerCase();
+    const digits = identifier.replace(/\D/g, '');
+    // Check locally registered farmers first (offline-first).
+    if (IS_DEMO_MODE) {
+      const stored = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY).catch(() => null);
+      const localMatch = stored?.value?.find(
+        (acc) =>
+          (acc.email.toLowerCase() === normalized ||
+            (digits.length >= 8 && acc.phone.replace(/\D/g, '').endsWith(digits.slice(-8)))) &&
+          acc.password === password
+      );
+      if (localMatch) {
+        const next: AuthSession = {
+          token: `demo-token-${localMatch.id}`,
+          user: {
+            id: localMatch.id,
+            name: localMatch.name,
+            email: localMatch.email,
+            phone: localMatch.phone,
+            role: 'farmer',
+            farmId: `farm-${localMatch.id}`,
+            farmName: localMatch.village,
+          },
+        };
+        setApiToken(next.token);
+        setCacheScope(next.user.id);
+        await persistSession(next);
+        setSessionExpired(false);
+        setSession(next);
+        setStatus('authenticated');
+        return;
+      }
+    }
+
     const next = await loginService(identifier, password);
+    setApiToken(next.token);
+    setCacheScope(next.user.id);
+    await persistSession(next);
+    setSessionExpired(false);
+    setSession(next);
+    setStatus('authenticated');
+  }, []);
+
+  const registerFarmer = useCallback(async (input: RegisterFarmerInput) => {
+    const id = `farmer-${Date.now()}`;
+    const phoneDigits = input.phone.replace(/\D/g, '');
+    const email = `${phoneDigits || id}@farmer.pathotrace.local`;
+    const account: LocalFarmerAccount = {
+      id,
+      name: input.name.trim(),
+      phone: input.phone.trim(),
+      email,
+      village: input.village.trim(),
+      language: input.language,
+      password: input.password,
+    };
+
+    const existing = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY).catch(() => null);
+    const nextList = [account, ...(existing?.value ?? [])];
+    await writeValue(LOCAL_FARMERS_KEY, nextList);
+
+    const next: AuthSession = {
+      token: `demo-token-${id}`,
+      user: {
+        id,
+        name: account.name,
+        email: account.email,
+        phone: account.phone,
+        role: 'farmer',
+        farmId: `farm-${id}`,
+        farmName: account.village,
+      },
+    };
     setApiToken(next.token);
     setCacheScope(next.user.id);
     await persistSession(next);
@@ -126,10 +206,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isDemo: IS_DEMO_MODE || Boolean(session?.token?.startsWith('demo-token-')),
       sessionExpired,
       login,
+      registerFarmer,
       logout,
       updateProfile,
     }),
-    [status, session, sessionExpired, login, logout, updateProfile]
+    [status, session, sessionExpired, login, registerFarmer, logout, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

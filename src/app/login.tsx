@@ -7,18 +7,24 @@ import { AppLogo } from '@/components/ui/app-logo';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { LanguageToggle } from '@/components/ui/language-toggle';
 import { NoticeBanner } from '@/components/ui/notice-banner';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { DEMO_ACCOUNTS, IS_DEMO_MODE } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
+import { useLanguage } from '@/features/language/language-context';
 import { getErrorMessage } from '@/utils/errors';
 import { hasErrors, validateLoginForm, type FieldErrors } from '@/utils/validation';
+
+// Farmer-only demo access (Veterinarian / Doctor login intentionally hidden).
+const FARMER_DEMO = DEMO_ACCOUNTS.find((a) => a.role === 'farmer');
 
 export default function LoginScreen() {
   const router = useRouter();
   const { status, login, sessionExpired } = useAuth();
+  const { t } = useLanguage();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -47,9 +53,10 @@ export default function LoginScreen() {
     }
   }
 
-  function fillDemo(account: (typeof DEMO_ACCOUNTS)[number]) {
-    setIdentifier(account.identifier);
-    setPassword(account.password);
+  function fillFarmerDemo() {
+    if (!FARMER_DEMO) return;
+    setIdentifier(FARMER_DEMO.identifier);
+    setPassword(FARMER_DEMO.password);
     setErrors({});
     setServerError(null);
   }
@@ -59,12 +66,22 @@ export default function LoginScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboard}>
+        <View style={styles.topBar}>
+          <View style={styles.offlinePill}>
+            <View style={styles.offlineDot} />
+            <AppText variant="tiny" color={colors.primary}>
+              {t('offlineBadge')}
+            </AppText>
+          </View>
+          <LanguageToggle compact />
+        </View>
+
         <View style={styles.brand}>
-          <AppLogo size={72} />
+          <AppLogo size={76} />
           <View style={styles.brandText}>
             <AppText variant="display">PathoTrace</AppText>
             <AppText variant="small" color={colors.textSecondary} center>
-              Smarter cattle health. Earlier detection.
+              {t('tagline')}
             </AppText>
           </View>
         </View>
@@ -72,24 +89,16 @@ export default function LoginScreen() {
         {sessionExpired ? (
           <NoticeBanner
             title="Session expired"
-            message="Your previous session is no longer valid. Sign in again to continue."
+            message="Please sign in again to continue."
             tone="danger"
-          />
-        ) : null}
-
-        {IS_DEMO_MODE ? (
-          <NoticeBanner
-            title="Demonstration access"
-            message="Sign in with a demo account to explore the app. No live backend is connected."
-            tone="warning"
           />
         ) : null}
 
         <Card style={styles.formCard}>
           <View style={styles.formHeader}>
-            <AppText variant="heading">Welcome back</AppText>
+            <AppText variant="heading">{t('welcomeBack')}</AppText>
             <AppText variant="small" color={colors.textSecondary}>
-              Sign in to review herd health and risk assessments.
+              {t('signInSubtitle')}
             </AppText>
           </View>
 
@@ -98,10 +107,10 @@ export default function LoginScreen() {
           ) : null}
 
           <TextField
-            label="Email or username"
+            label={t('phoneOrEmail')}
             value={identifier}
             onChangeText={setIdentifier}
-            placeholder="you@example.com"
+            placeholder="98422 51024 / farmer@pathotrace.demo"
             autoCapitalize="none"
             autoCorrect={false}
             keyboardType="email-address"
@@ -113,10 +122,10 @@ export default function LoginScreen() {
           />
 
           <TextField
-            label="Password"
+            label={t('password')}
             value={password}
             onChangeText={setPassword}
-            placeholder="Enter your password"
+            placeholder="Enter password"
             icon="lock-closed-outline"
             secure
             error={errors.password}
@@ -130,12 +139,12 @@ export default function LoginScreen() {
             onPress={() => router.push('/forgot-password')}
             style={styles.forgot}>
             <AppText variant="smallStrong" color={colors.primary}>
-              Forgot password?
+              {t('forgotPassword')}
             </AppText>
           </Pressable>
 
           <Button
-            label="Sign in"
+            label={t('signIn')}
             icon="log-in-outline"
             onPress={() => void handleSubmit()}
             loading={submitting}
@@ -144,48 +153,44 @@ export default function LoginScreen() {
           />
         </Card>
 
-        {IS_DEMO_MODE ? (
-          <View style={styles.demoSection}>
-            <AppText variant="smallStrong" color={colors.textSecondary}>
-              Demo accounts
-            </AppText>
-            <View style={styles.demoAccounts}>
-              {DEMO_ACCOUNTS.map((account) => (
-                <Pressable
-                  key={account.identifier}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Fill ${account.label} credentials`}
-                  onPress={() => fillDemo(account)}
-                  style={({ pressed }) => [styles.demoCard, pressed && styles.pressed]}>
-                  <View style={styles.demoIcon}>
-                    <Ionicons
-                      name={account.role === 'farmer' ? 'leaf-outline' : 'medkit-outline'}
-                      size={20}
-                      color={colors.primary}
-                    />
-                  </View>
-                  <View style={styles.demoText}>
-                    <AppText variant="smallStrong">{account.label}</AppText>
-                    <AppText variant="caption" color={colors.textMuted}>
-                      {account.identifier}
-                    </AppText>
-                  </View>
-                  <AppText variant="caption" color={colors.primary}>
-                    Use
-                  </AppText>
-                </Pressable>
-              ))}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/register')}
+          style={({ pressed }) => [styles.registerCard, pressed && styles.pressed]}>
+          <View style={styles.registerLeft}>
+            <View style={styles.registerIcon}>
+              <Ionicons name="person-add-outline" size={18} color={colors.primary} />
             </View>
-            <AppText variant="caption" color={colors.textMuted} center>
-              Demo password: demo1234
-            </AppText>
+            <View>
+              <AppText variant="smallStrong">{t('newFarmerPrompt')}</AppText>
+              <AppText variant="caption" color={colors.primary}>
+                {t('registerHere')}
+              </AppText>
+            </View>
           </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </Pressable>
+
+        {IS_DEMO_MODE && FARMER_DEMO ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Fill farmer demo credentials"
+            onPress={fillFarmerDemo}
+            style={({ pressed }) => [styles.demoRow, pressed && styles.pressed]}>
+            <Ionicons name="leaf-outline" size={16} color={colors.primary} />
+            <AppText variant="caption" color={colors.textSecondary} style={styles.demoText}>
+              {t('demoFarmerHint')}: {FARMER_DEMO.identifier} ({FARMER_DEMO.password})
+            </AppText>
+            <AppText variant="caption" color={colors.primary} style={styles.useText}>
+              Use
+            </AppText>
+          </Pressable>
         ) : null}
 
         <View style={styles.security}>
-          <Ionicons name="shield-checkmark-outline" size={15} color={colors.textMuted} />
+          <Ionicons name="shield-checkmark-outline" size={14} color={colors.textMuted} />
           <AppText variant="caption" color={colors.textMuted} center>
-            Session details are stored securely on this device.
+            {t('securityNote')}
           </AppText>
         </View>
       </KeyboardAvoidingView>
@@ -195,70 +200,100 @@ export default function LoginScreen() {
 
 const styles = StyleSheet.create({
   content: {
-    paddingTop: spacing.xxl,
+    paddingTop: spacing.md,
     paddingBottom: spacing.huge,
-    justifyContent: 'center',
   },
   keyboard: {
     flex: 1,
     gap: spacing.lg,
-    justifyContent: 'center',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  offlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.accentSoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+  },
+  offlineDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accent,
   },
   brand: {
     alignItems: 'center',
     gap: spacing.md,
-    marginBottom: spacing.sm,
+    marginTop: spacing.sm,
   },
   brandText: {
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: 4,
   },
   formCard: {
-    gap: spacing.lg,
+    gap: spacing.md,
   },
   formHeader: {
-    gap: spacing.xs,
+    gap: 2,
   },
   forgot: {
     alignSelf: 'flex-end',
-    paddingVertical: spacing.xs,
+    paddingVertical: 2,
   },
-  demoSection: {
-    gap: spacing.sm,
-  },
-  demoAccounts: {
-    gap: spacing.sm,
-  },
-  demoCard: {
+  registerCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    justifyContent: 'space-between',
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     padding: spacing.md,
   },
-  demoIcon: {
+  registerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  registerIcon: {
     width: 38,
     height: 38,
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  demoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
   demoText: {
     flex: 1,
-    gap: 1,
+  },
+  useText: {
+    fontWeight: '700',
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.76,
   },
   security: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.xs,
   },
 });

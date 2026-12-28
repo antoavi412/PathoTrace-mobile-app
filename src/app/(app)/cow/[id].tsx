@@ -1,65 +1,77 @@
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
-import { AssessmentCard } from '@/components/assessment-card';
-import { HealthRecordCard } from '@/components/health-record-card';
-import { ObservationCard } from '@/components/observation-card';
+import { MilkYieldBarChart } from '@/components/charts/farm-charts';
 import { AppHeader } from '@/components/ui/app-header';
 import { AppText } from '@/components/ui/app-text';
-import { Button, IconButton } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { KeyValueRow } from '@/components/ui/key-value-row';
-import {
-  AiDisclaimer,
-  DemoModeBanner,
-  NoticeBanner,
-  StaleDataNotice,
-} from '@/components/ui/notice-banner';
-import { RiskGauge } from '@/components/ui/risk-gauge';
+import { EntryModal } from '@/components/ui/entry-modal';
 import { Screen } from '@/components/ui/screen';
-import { SectionHeader } from '@/components/ui/section-header';
-import { StatusBadge } from '@/components/ui/status-badge';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
-import { IS_DEMO_MODE } from '@/constants/config';
+import { EmptyState } from '@/components/ui/states';
+import { TextField } from '@/components/ui/text-field';
 import { colors, radius, spacing } from '@/constants/theme';
-import { useAuth } from '@/features/auth/auth-context';
-import { useAssessments } from '@/features/assessments/use-assessments';
-import { useHealthRecords, useObservations } from '@/features/cow/use-cow-records';
-import { useCow } from '@/features/herd/use-herd';
-import { AddObservationModal } from '@/features/vet/add-observation-modal';
-import { getErrorMessage } from '@/utils/errors';
-import { formatAge, formatDateTime, relativeTime } from '@/utils/format';
-import { canAddVeterinaryObservation } from '@/utils/permissions';
+import { useFarmData } from '@/features/farm/farm-context';
+import { useLanguage } from '@/features/language/language-context';
+import {
+  buildMilkSeries,
+  formatAgeLabel,
+  formatRupee,
+  formatShortDate,
+  offsetDateKey,
+} from '@/services/farm-data';
 
-export default function CowDetailScreen() {
+type DetailTab = 'overview' | 'milk' | 'health' | 'breeding';
+
+export default function AnimalDetailScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ id?: string }>();
-  const cowId = Array.isArray(params.id) ? params.id[0] : params.id;
-  const { user } = useAuth();
-  const [observationOpen, setObservationOpen] = useState(false);
+  const id = Array.isArray(params.id) ? params.id[0] : params.id;
+  const { state, addMilkEntry, addVaccination, addHealthLog, addBreeding } = useFarmData();
+  const { t } = useLanguage();
 
-  const cowQuery = useCow(cowId);
-  const assessmentsQuery = useAssessments(cowId);
-  const recordsQuery = useHealthRecords(cowId);
-  const observationsQuery = useObservations(cowId);
+  const [tab, setTab] = useState<DetailTab>('overview');
+  const [modal, setModal] = useState<null | 'milk' | 'vaccine' | 'health' | 'breeding'>(null);
 
-  const cow = cowQuery.data?.data;
-  const assessments = assessmentsQuery.data?.data ?? [];
-  const records = recordsQuery.data?.data ?? [];
-  const observations = observationsQuery.data?.data ?? [];
+  // Milk log form
+  const [session, setSession] = useState<'am' | 'pm'>('am');
+  const [litres, setLitres] = useState('');
+  const [fat, setFat] = useState('4.4');
+  const [snf, setSnf] = useState('8.6');
 
-  const canAddObservation = canAddVeterinaryObservation(user, cow);
+  // Vaccine form
+  const [vaccineName, setVaccineName] = useState('FMD (Foot & Mouth)');
+  const [nextDue, setNextDue] = useState(offsetDateKey(180));
 
-  if (!cowId) {
+  // Health form
+  const [symptoms, setSymptoms] = useState('');
+  const [illness, setIllness] = useState('');
+  const [medicine, setMedicine] = useState('');
+  const [vetFee, setVetFee] = useState('');
+  const [behaviorChange, setBehaviorChange] = useState('');
+
+  // Breeding form
+  const [heatDate, setHeatDate] = useState(offsetDateKey(0));
+  const [aiDate, setAiDate] = useState(offsetDateKey(1));
+  const [bullId, setBullId] = useState('');
+
+  const animal = state.animals.find((a) => a.id === id);
+
+  const milkSeries = useMemo(
+    () => (animal ? buildMilkSeries(state.milkEntries, 7, animal.id) : []),
+    [state.milkEntries, animal]
+  );
+
+  if (!animal) {
     return (
       <Screen>
-        <AppHeader title="Cattle profile" showBack />
+        <AppHeader title="Animal" showBack />
         <EmptyState
-          icon="alert-circle-outline"
-          title="Cattle record unavailable"
-          message="The selected record could not be identified."
+          icon="paw-outline"
+          title="Animal not found"
+          message="This record may have been removed."
           actionLabel="Back to herd"
           onAction={() => router.replace('/herd')}
         />
@@ -67,330 +79,591 @@ export default function CowDetailScreen() {
     );
   }
 
-  if (cowQuery.isLoading) {
-    return (
-      <Screen>
-        <AppHeader title="Cattle profile" showBack />
-        <LoadingState message="Loading cattle record…" />
-      </Screen>
-    );
+  const todayKey = offsetDateKey(0);
+  const animalMilkAll = state.milkEntries
+    .filter((m) => m.animalId === animal.id)
+    .sort((a, b) => {
+      const byDate = b.date.localeCompare(a.date);
+      if (byDate !== 0) return byDate;
+      return b.session.localeCompare(a.session);
+    });
+  const animalMilk = animalMilkAll.slice(0, 14);
+  const animalVaccines = state.vaccinations.filter((v) => v.animalId === animal.id);
+  const animalHealth = state.healthLogs.filter((h) => h.animalId === animal.id);
+  const animalBreeding = state.breeding.filter((b) => b.animalId === animal.id);
+  const todayMilk = animalMilkAll.filter((m) => m.date === todayKey);
+  const todayTotal = todayMilk.reduce((s, r) => s + r.litres, 0);
+
+  function saveMilk() {
+    if (!animal) return;
+    const val = parseFloat(litres);
+    if (!Number.isFinite(val) || val <= 0) return;
+    addMilkEntry({
+      animalId: animal.id,
+      date: offsetDateKey(0),
+      session,
+      litres: val,
+      fat: parseFloat(fat) || 4.4,
+      snf: parseFloat(snf) || 8.6,
+    });
+    setLitres('');
+    setModal(null);
   }
 
-  if (cowQuery.isError || !cow) {
-    return (
-      <Screen>
-        <AppHeader title="Cattle profile" showBack />
-        <ErrorState
-          error={cowQuery.error ?? new Error('Cattle record not found.')}
-          title="Unable to load this cattle record"
-          onRetry={() => void cowQuery.refetch()}
-        />
-      </Screen>
-    );
+  function saveVaccine() {
+    if (!animal || !vaccineName.trim()) return;
+    addVaccination({
+      animalId: animal.id,
+      vaccine: vaccineName.trim(),
+      date: offsetDateKey(0),
+      nextDueDate: nextDue.trim() || offsetDateKey(180),
+    });
+    setModal(null);
   }
 
-  const title = cow.tagId;
-  const subtitle = cow.name ? `${cow.name} · ${cow.breed}` : cow.breed;
+  function saveHealth() {
+    if (!animal || !symptoms.trim()) return;
+    addHealthLog({
+      animalId: animal.id,
+      date: offsetDateKey(0),
+      symptoms: symptoms.trim(),
+      illness: illness.trim() || 'Checkup',
+      medicine: medicine.trim() || 'Observation',
+      injectionDate: offsetDateKey(0),
+      vetFee: parseFloat(vetFee) || 0,
+      behaviorChange: behaviorChange.trim() || undefined,
+    });
+    setSymptoms('');
+    setIllness('');
+    setMedicine('');
+    setVetFee('');
+    setBehaviorChange('');
+    setModal(null);
+  }
+
+  function saveBreeding() {
+    if (!animal || !heatDate.trim()) return;
+    addBreeding({
+      animalId: animal.id,
+      heatDate: heatDate.trim(),
+      inseminationDate: aiDate.trim() || undefined,
+      bullOrSemenId: bullId.trim() || undefined,
+      pregnancyCheck: 'pending',
+    });
+    setBullId('');
+    setModal(null);
+  }
 
   return (
-    <Screen scroll refreshing={cowQuery.isRefetching} onRefresh={() => void cowQuery.refetch()}>
+    <Screen scroll contentContainerStyle={styles.content}>
       <AppHeader
-        title={title}
-        subtitle={subtitle}
+        title={animal.earTag}
+        subtitle={animal.name ?? animal.breed}
         showBack
-        right={
-          canAddObservation ? (
-            <IconButton
-              icon="medkit-outline"
-              accessibilityLabel="Add veterinary observation"
-              onPress={() => setObservationOpen(true)}
-            />
-          ) : undefined
-        }
       />
 
-      <DemoModeBanner compact />
-
-      {cowQuery.data?.source === 'cache' ? (
-        <StaleDataNotice fetchedAt={cowQuery.data.fetchedAt} style={styles.spaced} />
-      ) : null}
-
-      <Card style={styles.hero}>
+      {/* Minimal animal header card */}
+      <Card style={styles.heroCard}>
         <View style={styles.heroTop}>
-          <View style={styles.cowAvatar}>
-            <MaterialCommunityIcons name="cow" size={34} color={colors.primary} />
+          <View style={styles.avatar}>
+            <MaterialCommunityIcons name="cow" size={30} color={colors.primary} />
           </View>
           <View style={styles.heroText}>
             <AppText variant="heading">
-              {cow.tagId}
-              {cow.name ? ` · ${cow.name}` : ''}
+              {animal.name ? `${animal.name} (${animal.earTag})` : animal.earTag}
             </AppText>
             <AppText variant="small" color={colors.textSecondary}>
-              {cow.breed}
+              {animal.species === 'cow' ? t('cow') : t('buffalo')} · {animal.breed} ·{' '}
+              {animal.sex === 'female' ? 'Female' : 'Male'}
             </AppText>
-            <View style={styles.heroBadges}>
-              <StatusBadge status={cow.riskStatus} size="sm" />
-              {cow.lactationStage ? (
-                <View style={styles.stageBadge}>
-                  <AppText variant="tiny" color={colors.textSecondary}>
-                    {cow.lactationStage.toUpperCase()}
-                  </AppText>
-                </View>
-              ) : null}
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.details}>
-          <KeyValueRow label="Age" value={formatAge(cow.ageMonths)} />
-          <KeyValueRow
-            label="Lactation"
-            value={cow.lactationNumber ? `Number ${cow.lactationNumber}` : 'Not recorded'}
-          />
-          <KeyValueRow
-            label="Days in milk"
-            value={cow.daysInMilk !== undefined ? `${cow.daysInMilk} days` : 'Not recorded'}
-          />
-          <KeyValueRow label="Farm" value={cow.farmName ?? 'Not recorded'} />
-          <KeyValueRow
-            label="Last assessment"
-            value={cow.lastAssessmentAt ? formatDateTime(cow.lastAssessmentAt) : 'Not assessed'}
-          />
-        </View>
-        {cow.notes ? (
-          <View style={styles.notes}>
             <AppText variant="caption" color={colors.textMuted}>
-              Notes
-            </AppText>
-            <AppText variant="small" color={colors.textSecondary}>
-              {cow.notes}
+              {formatAgeLabel(animal.ageMonths, t('yrs'))} · {animal.calvingCount} {t('calvings')}
             </AppText>
           </View>
-        ) : null}
+        </View>
+        <View style={styles.quickMetrics}>
+          <View style={styles.metric}>
+            <AppText variant="caption" color={colors.textMuted}>
+              {t('todaysMilk')}
+            </AppText>
+            <AppText variant="subheading" color={colors.primary}>
+              {todayTotal.toFixed(1)} L
+            </AppText>
+          </View>
+          <View style={styles.metricSep} />
+          <View style={styles.metric}>
+            <AppText variant="caption" color={colors.textMuted}>
+              {t('vaccinations')}
+            </AppText>
+            <AppText variant="subheading">
+              {animalVaccines[0] ? formatShortDate(animalVaccines[0].nextDueDate) : '—'}
+            </AppText>
+          </View>
+          <View style={styles.metricSep} />
+          <View style={styles.metric}>
+            <AppText variant="caption" color={colors.textMuted}>
+              Status
+            </AppText>
+            <AppText
+              variant="subheading"
+              color={animal.status === 'attention' ? colors.high : colors.success}>
+              {animal.status.charAt(0).toUpperCase() + animal.status.slice(1)}
+            </AppText>
+          </View>
+        </View>
       </Card>
 
-      <View style={styles.section}>
-        <SectionHeader title="Current risk" subtitle="Latest recorded assessment category" />
-        <Card style={styles.riskCard}>
-          <RiskGauge status={cow.riskStatus} />
-          {cow.lastAssessmentAt ? (
-            <AppText variant="small" color={colors.textSecondary} center>
-              Last recorded {relativeTime(cow.lastAssessmentAt)}
+      {/* Clean horizontal tabs */}
+      <View style={styles.tabs}>
+        {(
+          [
+            { id: 'overview', label: t('overview') },
+            { id: 'milk', label: t('milk') },
+            { id: 'health', label: t('health') },
+            { id: 'breeding', label: t('breeding') },
+          ] as { id: DetailTab; label: string }[]
+        ).map((item) => (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            onPress={() => setTab(item.id)}
+            style={[styles.tabPill, tab === item.id && styles.tabActive]}>
+            <AppText
+              variant="caption"
+              color={tab === item.id ? colors.textInverse : colors.textSecondary}
+              style={styles.tabText}>
+              {item.label}
             </AppText>
-          ) : (
-            <AppText variant="small" color={colors.textSecondary} center>
-              No assessment has been recorded for this animal yet.
-            </AppText>
-          )}
-          <AiDisclaimer />
-          {IS_DEMO_MODE ? (
-            <NoticeBanner
-              message="In this demonstration build, requesting an assessment records a sample category from existing demo data. No ML model is called and no probability is generated."
-              tone="warning"
+          </Pressable>
+        ))}
+      </View>
+
+      {tab === 'overview' ? (
+        <View style={styles.stack}>
+          <Card style={styles.sectionCard}>
+            <AppText variant="subheading">7-day milk yield</AppText>
+            <MilkYieldBarChart
+              data={milkSeries}
+              height={120}
+              morningLabel={t('morning')}
+              eveningLabel={t('evening')}
             />
+          </Card>
+
+          {animalHealth[0]?.behaviorChange ? (
+            <Card style={styles.alertCard}>
+              <View style={styles.alertHead}>
+                <Ionicons name="warning-outline" size={18} color={colors.high} />
+                <AppText variant="smallStrong" color={colors.high}>
+                  {t('behaviorNote')}
+                </AppText>
+              </View>
+              <AppText variant="small" color={colors.text}>
+                {animalHealth[0].behaviorChange}
+              </AppText>
+            </Card>
           ) : null}
-          <Button
-            label="Request assessment"
-            icon="pulse-outline"
-            fullWidth
-            onPress={() =>
-              router.push({ pathname: '/assessment/new', params: { cowId: cow.id } })
-            }
-          />
-        </Card>
-      </View>
 
-      <View style={styles.section}>
-        <SectionHeader
-          title="Assessment history"
-          subtitle={`${assessments.length} ${assessments.length === 1 ? 'record' : 'records'}`}
-          actionLabel="View all"
-          onAction={() => router.push('/assessments')}
-        />
-        {assessmentsQuery.isLoading ? (
-          <SectionLoading />
-        ) : assessmentsQuery.isError ? (
-          <NoticeBanner message={getErrorMessage(assessmentsQuery.error)} tone="danger" />
-        ) : assessments.length === 0 ? (
-          <Card style={styles.inlineEmpty}>
-            <Ionicons name="pulse-outline" size={20} color={colors.textMuted} />
-            <AppText variant="small" color={colors.textSecondary}>
-              No assessments recorded for this animal.
-            </AppText>
+          <Card style={styles.sectionCard}>
+            <AppText variant="subheading">Record summary</AppText>
+            <View style={styles.kvRow}>
+              <AppText variant="small" color={colors.textSecondary}>
+                Next vaccine
+              </AppText>
+              <AppText variant="smallStrong">
+                {animalVaccines[0]
+                  ? `${animalVaccines[0].vaccine} · ${formatShortDate(animalVaccines[0].nextDueDate)}`
+                  : 'None scheduled'}
+              </AppText>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.kvRow}>
+              <AppText variant="small" color={colors.textSecondary}>
+                Latest medicine
+              </AppText>
+              <AppText variant="smallStrong">
+                {animalHealth[0]?.medicine ?? 'No recent treatment'}
+              </AppText>
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.kvRow}>
+              <AppText variant="small" color={colors.textSecondary}>
+                {t('expectedCalving')}
+              </AppText>
+              <AppText variant="smallStrong">
+                {animalBreeding[0]?.expectedCalvingDate
+                  ? formatShortDate(animalBreeding[0].expectedCalvingDate)
+                  : 'Not recorded'}
+              </AppText>
+            </View>
           </Card>
-        ) : (
-          <View style={styles.list}>
-            {assessments.map((assessment) => (
-              <AssessmentCard
-                key={assessment.id}
-                assessment={assessment}
-                onPress={() =>
-                  router.push({
-                    pathname: '/assessment/[id]',
-                    params: { id: assessment.id },
-                  })
-                }
-              />
-            ))}
-          </View>
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader title="Health records" subtitle="Recorded checkups and treatments" />
-        {recordsQuery.isLoading ? (
-          <SectionLoading />
-        ) : recordsQuery.isError ? (
-          <NoticeBanner message={getErrorMessage(recordsQuery.error)} tone="danger" />
-        ) : records.length === 0 ? (
-          <Card style={styles.inlineEmpty}>
-            <Ionicons name="clipboard-outline" size={20} color={colors.textMuted} />
-            <AppText variant="small" color={colors.textSecondary}>
-              No health records are available for this animal.
-            </AppText>
-          </Card>
-        ) : (
-          <View style={styles.list}>
-            {records.map((record) => (
-              <HealthRecordCard key={record.id} record={record} />
-            ))}
-          </View>
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <SectionHeader
-          title="Veterinary observations"
-          subtitle={
-            observations.length === 0
-              ? 'Professional notes for this animal'
-              : `${observations.length} ${observations.length === 1 ? 'note' : 'notes'}`
-          }
-          actionLabel={canAddObservation ? 'Add' : undefined}
-          onAction={canAddObservation ? () => setObservationOpen(true) : undefined}
-        />
-        {observationsQuery.isLoading ? (
-          <SectionLoading />
-        ) : observationsQuery.isError ? (
-          <NoticeBanner message={getErrorMessage(observationsQuery.error)} tone="danger" />
-        ) : observations.length === 0 ? (
-          <Card style={styles.inlineEmpty}>
-            <Ionicons name="medkit-outline" size={20} color={colors.textMuted} />
-            <AppText variant="small" color={colors.textSecondary}>
-              No veterinary observations have been recorded.
-            </AppText>
-          </Card>
-        ) : (
-          <View style={styles.list}>
-            {observations.map((observation) => (
-              <ObservationCard key={observation.id} observation={observation} />
-            ))}
-          </View>
-        )}
-      </View>
-
-      <View style={styles.footer}>
-        <AppText variant="caption" color={colors.textMuted} center>
-          Only records returned by the configured service are displayed. Missing information is
-          shown as not recorded.
-        </AppText>
-      </View>
-
-      {observationOpen ? (
-        <AddObservationModal
-          cowId={cow.id}
-          cowLabel={`${cow.tagId}${cow.name ? ` · ${cow.name}` : ''}`}
-          onClose={() => setObservationOpen(false)}
-        />
+        </View>
       ) : null}
+
+      {tab === 'milk' ? (
+        <View style={styles.stack}>
+          <Button
+            label={t('logMilkSlip')}
+            icon="add-circle-outline"
+            onPress={() => setModal('milk')}
+            fullWidth
+          />
+          <Card padded={false} style={styles.listCard}>
+            {animalMilk.length === 0 ? (
+              <AppText variant="small" color={colors.textSecondary} style={styles.emptyPad}>
+                No milk records for this animal yet.
+              </AppText>
+            ) : (
+              animalMilk.map((m, idx) => (
+                <View key={m.id} style={[styles.itemRow, idx > 0 && styles.divider]}>
+                  <View>
+                    <AppText variant="smallStrong">
+                      {formatShortDate(m.date)} · {m.session === 'am' ? t('morning') : t('evening')}
+                    </AppText>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      Fat {m.fat.toFixed(1)}% · SNF {m.snf.toFixed(1)}%
+                    </AppText>
+                  </View>
+                  <AppText variant="bodyStrong" color={colors.primary}>
+                    {m.litres.toFixed(1)} L
+                  </AppText>
+                </View>
+              ))
+            )}
+          </Card>
+        </View>
+      ) : null}
+
+      {tab === 'health' ? (
+        <View style={styles.stack}>
+          <View style={styles.twoCol}>
+            <View style={styles.col}>
+              <Button
+                label="+ Health"
+                variant="secondary"
+                onPress={() => setModal('health')}
+                fullWidth
+              />
+            </View>
+            <View style={styles.col}>
+              <Button
+                label="+ Vaccine"
+                onPress={() => setModal('vaccine')}
+                fullWidth
+              />
+            </View>
+          </View>
+
+          <AppText variant="smallStrong" color={colors.textSecondary}>
+            {t('vaccinations')}
+          </AppText>
+          <Card padded={false} style={styles.listCard}>
+            {animalVaccines.length === 0 ? (
+              <AppText variant="small" color={colors.textSecondary} style={styles.emptyPad}>
+                No vaccinations recorded.
+              </AppText>
+            ) : (
+              animalVaccines.map((v, idx) => (
+                <View key={v.id} style={[styles.itemRow, idx > 0 && styles.divider]}>
+                  <View style={styles.flex1}>
+                    <AppText variant="smallStrong">{v.vaccine}</AppText>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      {t('lastGiven')}: {formatShortDate(v.date)}
+                    </AppText>
+                  </View>
+                  <View style={styles.dueBadge}>
+                    <AppText variant="tiny" color={colors.warning}>
+                      {t('nextDue')} {formatShortDate(v.nextDueDate)}
+                    </AppText>
+                  </View>
+                </View>
+              ))
+            )}
+          </Card>
+
+          <AppText variant="smallStrong" color={colors.textSecondary}>
+            {t('health')} & {t('vetFee')}
+          </AppText>
+          <Card padded={false} style={styles.listCard}>
+            {animalHealth.length === 0 ? (
+              <AppText variant="small" color={colors.textSecondary} style={styles.emptyPad}>
+                No health logs recorded.
+              </AppText>
+            ) : (
+              animalHealth.map((h, idx) => (
+                <View key={h.id} style={[styles.itemCol, idx > 0 && styles.divider]}>
+                  <View style={styles.itemHead}>
+                    <AppText variant="smallStrong">{h.illness}</AppText>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      {formatShortDate(h.date)} · {formatRupee(h.vetFee)}
+                    </AppText>
+                  </View>
+                  <AppText variant="caption" color={colors.textSecondary}>
+                    {h.symptoms}
+                  </AppText>
+                  <AppText variant="caption" color={colors.primary}>
+                    Medicine: {h.medicine}
+                  </AppText>
+                </View>
+              ))
+            )}
+          </Card>
+        </View>
+      ) : null}
+
+      {tab === 'breeding' ? (
+        <View style={styles.stack}>
+          <Button
+            label="Add breeding record"
+            icon="add-circle-outline"
+            onPress={() => setModal('breeding')}
+            fullWidth
+          />
+          <Card padded={false} style={styles.listCard}>
+            {animalBreeding.length === 0 ? (
+              <AppText variant="small" color={colors.textSecondary} style={styles.emptyPad}>
+                No breeding records yet.
+              </AppText>
+            ) : (
+              animalBreeding.map((b, idx) => (
+                <View key={b.id} style={[styles.itemCol, idx > 0 && styles.divider]}>
+                  <View style={styles.kvRow}>
+                    <AppText variant="small" color={colors.textSecondary}>
+                      {t('heatDate')}
+                    </AppText>
+                    <AppText variant="smallStrong">{formatShortDate(b.heatDate)}</AppText>
+                  </View>
+                  <View style={styles.kvRow}>
+                    <AppText variant="small" color={colors.textSecondary}>
+                      {t('aiDate')}
+                    </AppText>
+                    <AppText variant="smallStrong">
+                      {b.inseminationDate ? formatShortDate(b.inseminationDate) : '—'}
+                    </AppText>
+                  </View>
+                  <View style={styles.kvRow}>
+                    <AppText variant="small" color={colors.textSecondary}>
+                      {t('bullSemen')}
+                    </AppText>
+                    <AppText variant="smallStrong">{b.bullOrSemenId ?? '—'}</AppText>
+                  </View>
+                  <View style={styles.kvRow}>
+                    <AppText variant="small" color={colors.textSecondary}>
+                      {t('pregnancyCheck')}
+                    </AppText>
+                    <AppText
+                      variant="smallStrong"
+                      color={b.pregnancyCheck === 'positive' ? colors.success : colors.warning}>
+                      {(b.pregnancyCheck ?? 'pending').toUpperCase()}
+                    </AppText>
+                  </View>
+                  {b.expectedCalvingDate ? (
+                    <View style={styles.kvRow}>
+                      <AppText variant="small" color={colors.textSecondary}>
+                        {t('expectedCalving')}
+                      </AppText>
+                      <AppText variant="smallStrong" color={colors.info}>
+                        {formatShortDate(b.expectedCalvingDate)}
+                      </AppText>
+                    </View>
+                  ) : null}
+                </View>
+              ))
+            )}
+          </Card>
+        </View>
+      ) : null}
+
+      {/* Modals */}
+      <EntryModal visible={modal === 'milk'} title={t('logMilkSlip')} onClose={() => setModal(null)}>
+        <View style={styles.twoCol}>
+          <Pressable
+            onPress={() => setSession('am')}
+            style={[styles.toggleBtn, session === 'am' && styles.toggleActive]}>
+            <AppText variant="smallStrong" color={session === 'am' ? colors.textInverse : colors.text}>
+              {t('morning')}
+            </AppText>
+          </Pressable>
+          <Pressable
+            onPress={() => setSession('pm')}
+            style={[styles.toggleBtn, session === 'pm' && styles.toggleActive]}>
+            <AppText variant="smallStrong" color={session === 'pm' ? colors.textInverse : colors.text}>
+              {t('evening')}
+            </AppText>
+          </Pressable>
+        </View>
+        <TextField label={t('litres')} value={litres} onChangeText={setLitres} keyboardType="decimal-pad" required />
+        <View style={styles.twoCol}>
+          <View style={styles.col}>
+            <TextField label={t('fat')} value={fat} onChangeText={setFat} keyboardType="decimal-pad" />
+          </View>
+          <View style={styles.col}>
+            <TextField label={t('snf')} value={snf} onChangeText={setSnf} keyboardType="decimal-pad" />
+          </View>
+        </View>
+        <Button label="Save milk" onPress={saveMilk} fullWidth />
+      </EntryModal>
+
+      <EntryModal visible={modal === 'vaccine'} title="Add vaccination" onClose={() => setModal(null)}>
+        <TextField label="Vaccine name" value={vaccineName} onChangeText={setVaccineName} required />
+        <TextField label="Next due date (YYYY-MM-DD)" value={nextDue} onChangeText={setNextDue} required />
+        <Button label="Save vaccination" onPress={saveVaccine} fullWidth />
+      </EntryModal>
+
+      <EntryModal visible={modal === 'health'} title="Add health log" onClose={() => setModal(null)}>
+        <TextField label="Symptoms" value={symptoms} onChangeText={setSymptoms} required />
+        <TextField label="Illness / finding" value={illness} onChangeText={setIllness} />
+        <TextField label="Medicine" value={medicine} onChangeText={setMedicine} />
+        <TextField label="Vet fee (₹)" value={vetFee} onChangeText={setVetFee} keyboardType="decimal-pad" />
+        <TextField label="Behavior change (optional)" value={behaviorChange} onChangeText={setBehaviorChange} />
+        <Button label="Save health log" onPress={saveHealth} fullWidth />
+      </EntryModal>
+
+      <EntryModal visible={modal === 'breeding'} title="Add breeding entry" onClose={() => setModal(null)}>
+        <TextField label="Heat date (YYYY-MM-DD)" value={heatDate} onChangeText={setHeatDate} required />
+        <TextField label="AI / insemination date" value={aiDate} onChangeText={setAiDate} />
+        <TextField label="Bull / semen ID" value={bullId} onChangeText={setBullId} placeholder="HF-X-9012" />
+        <Button label="Save breeding entry" onPress={saveBreeding} fullWidth />
+      </EntryModal>
     </Screen>
   );
 }
 
-function SectionLoading() {
-  return (
-    <View style={styles.sectionLoading}>
-      <ActivityIndicator color={colors.primary} />
-      <AppText variant="caption" color={colors.textSecondary}>
-        Loading…
-      </AppText>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  hero: {
-    gap: spacing.lg,
+  content: {
+    paddingBottom: spacing.huge,
+    gap: spacing.md,
+  },
+  heroCard: {
+    gap: spacing.md,
   },
   heroTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.lg,
+    gap: spacing.md,
   },
-  cowAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: radius.lg,
+  avatar: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.accentSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   heroText: {
     flex: 1,
-    gap: 3,
-  },
-  heroBadges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: 4,
-  },
-  stageBadge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceMuted,
-  },
-  details: {
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: spacing.sm,
-  },
-  notes: {
     gap: 2,
+  },
+  quickMetrics: {
+    flexDirection: 'row',
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: spacing.md,
   },
-  section: {
-    marginTop: spacing.xl,
+  metric: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
   },
-  riskCard: {
+  metricSep: {
+    width: 1,
+    backgroundColor: colors.border,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    backgroundColor: colors.surfaceMuted,
+    padding: 3,
+    borderRadius: radius.pill,
+  },
+  tabPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+  },
+  tabActive: {
+    backgroundColor: colors.primary,
+  },
+  tabText: {
+    fontWeight: '700',
+  },
+  stack: {
     gap: spacing.md,
-    alignItems: 'stretch',
   },
-  list: {
-    gap: spacing.sm,
+  sectionCard: {
+    gap: spacing.md,
   },
-  inlineEmpty: {
+  alertCard: {
+    backgroundColor: colors.highSoft,
+    borderColor: '#F3C7C1',
+    gap: 4,
+  },
+  alertHead: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+  },
+  kvRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+  },
+  listCard: {
+    paddingHorizontal: spacing.md,
+  },
+  itemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.md,
     gap: spacing.sm,
+  },
+  itemCol: {
+    paddingVertical: spacing.md,
+    gap: 4,
+  },
+  itemHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  dueBadge: {
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  flex1: {
+    flex: 1,
+  },
+  emptyPad: {
     paddingVertical: spacing.lg,
+    textAlign: 'center',
   },
-  sectionLoading: {
+  twoCol: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
     gap: spacing.sm,
-    paddingVertical: spacing.xl,
   },
-  footer: {
-    marginTop: spacing.xxl,
-    paddingHorizontal: spacing.lg,
+  col: {
+    flex: 1,
   },
-  spaced: {
-    marginBottom: spacing.md,
+  toggleBtn: {
+    flex: 1,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+  },
+  toggleActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
 });

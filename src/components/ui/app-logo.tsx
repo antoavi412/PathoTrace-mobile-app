@@ -1,35 +1,18 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
-import { colors, radius } from '@/constants/theme';
+import { colors } from '@/constants/theme';
+
+const logoSource = require('../../../assets/images/icon.png');
 
 export function AppLogo({ size = 72 }: { size?: number }) {
+  const borderRadius = Math.round(size * 0.24);
   return (
-    <View
-      style={[
-        styles.container,
-        {
-          width: size,
-          height: size,
-          borderRadius: size * 0.28,
-        },
-      ]}>
-      <View
-        style={[
-          styles.leaf,
-          {
-            width: size * 0.3,
-            height: size * 0.3,
-            borderRadius: size * 0.15,
-            right: size * 0.12,
-            top: size * 0.12,
-          },
-        ]}
-      />
-      <MaterialCommunityIcons
-        name="cow"
-        size={size * 0.52}
-        color={colors.textInverse}
+    <View style={[styles.container, { width: size, height: size, borderRadius }]}>
+      <Image
+        source={logoSource}
+        style={[styles.image, { width: size, height: size, borderRadius }]}
+        resizeMode="contain"
+        accessibilityLabel="PathoTrace logo"
       />
     </View>
   );
@@ -41,11 +24,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-    borderRadius: radius.lg,
   },
-  leaf: {
-    position: 'absolute',
-    backgroundColor: colors.accent,
-    opacity: 0.9,
+  image: {
+    flexShrink: 0,
   },
 });

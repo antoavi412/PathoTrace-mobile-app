@@ -29,6 +29,8 @@ export default function AppLayout() {
       }}>
       <Stack.Screen name="(tabs)" options={{ animation: 'fade' }} />
       <Stack.Screen name="cow/[id]" />
+      <Stack.Screen name="profile" />
+      <Stack.Screen name="alerts" />
       <Stack.Screen name="assessment/new" />
       <Stack.Screen name="assessment/[id]" />
       <Stack.Screen name="vet" />
