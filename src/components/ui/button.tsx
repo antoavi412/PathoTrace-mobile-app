@@ -56,7 +56,7 @@ const variantStyles = {
 } as const;
 
 const sizeStyles = {
-  sm: { height: 38, paddingHorizontal: spacing.md, fontSize: 13, iconSize: 16 },
+  sm: { height: 40, paddingHorizontal: spacing.md, fontSize: 13, iconSize: 16 },
   md: { height: 50, paddingHorizontal: spacing.xl, fontSize: 15, iconSize: 18 },
   lg: { height: 56, paddingHorizontal: spacing.xxl, fontSize: 16, iconSize: 20 },
 } as const;

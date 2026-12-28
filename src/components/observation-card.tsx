@@ -2,11 +2,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { VeterinaryObservation } from '@/types';
 import { formatDateTime } from '@/utils/format';
 import { AppText } from './ui/app-text';
 
 export function ObservationCard({ observation }: { observation: VeterinaryObservation }) {
+  const { t } = useLanguage();
   const pending = observation.syncStatus === 'pending';
   return (
     <View style={styles.container}>
@@ -22,7 +24,7 @@ export function ObservationCard({ observation }: { observation: VeterinaryObserv
         </View>
         <View style={[styles.sync, { backgroundColor: pending ? colors.warningSoft : colors.successSoft }]}>
           <AppText variant="tiny" style={{ color: pending ? colors.warning : colors.success }}>
-            {pending ? 'SAVED LOCALLY' : 'SYNCED'}
+            {pending ? t('savedLocallyUpper') : t('syncedUpper')}
           </AppText>
         </View>
       </View>
@@ -31,7 +33,7 @@ export function ObservationCard({ observation }: { observation: VeterinaryObserv
       </AppText>
       {observation.isDemonstration ? (
         <AppText variant="caption" color={colors.warning}>
-          Demonstration observation
+          {t('demonstrationObservation')}
         </AppText>
       ) : null}
     </View>

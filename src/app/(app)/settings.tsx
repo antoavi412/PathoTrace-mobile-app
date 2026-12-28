@@ -7,6 +7,7 @@ import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { MenuRow } from '@/components/ui/menu-row';
 import { NoticeBanner } from '@/components/ui/notice-banner';
 import { Screen } from '@/components/ui/screen';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -14,12 +15,21 @@ import { TextField } from '@/components/ui/text-field';
 import { APP_VERSION } from '@/constants/config';
 import { colors, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
+import { useFarmData } from '@/features/farm/farm-context';
+import { useLanguage } from '@/features/language/language-context';
 import { usePreferences } from '@/features/settings/use-preferences';
+import {
+  ensureNotificationPermissions,
+  getNotificationPermissionState,
+  syncScheduledReminders,
+} from '@/services/notifications';
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { user, updateProfile, logout } = useAuth();
+  const { state, updateFarmerMeta } = useFarmData();
   const { preferences, loading, updateNotifications } = usePreferences();
+  const { t, language } = useLanguage();
   const [name, setName] = useState(user?.name ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -27,20 +37,52 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [togglingReminders, setTogglingReminders] = useState(false);
+  const [reminderError, setReminderError] = useState<string | null>(null);
 
   async function handleSaveProfile() {
     setSaved(false);
     setNameError(null);
     if (name.trim().length < 2) {
-      setNameError('Enter the name shown on your account.');
+      setNameError(t('nameRequired'));
       return;
     }
     setSaving(true);
     try {
-      await updateProfile({ name: name.trim(), phone: phone.trim() || undefined });
+      const nextPhone = phone.trim() || undefined;
+      await updateProfile({ name: name.trim(), phone: nextPhone });
+      updateFarmerMeta({ farmerPhone: phone.trim() || state.farmerPhone });
       setSaved(true);
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleToggleReminders(next: boolean) {
+    setReminderError(null);
+    if (!next) {
+      updateFarmerMeta({ notificationsEnabled: false });
+      await syncScheduledReminders({ ...state, notificationsEnabled: false }, false, language);
+      return;
+    }
+    setTogglingReminders(true);
+    try {
+      const granted = await ensureNotificationPermissions();
+      if (!granted) {
+        const permission = await getNotificationPermissionState();
+        setReminderError(
+          permission === 'unavailable'
+            ? t('notificationPermissionUnavailable')
+            : t('notificationPermissionDenied')
+        );
+        return;
+      }
+      updateFarmerMeta({ notificationsEnabled: true });
+      await syncScheduledReminders({ ...state, notificationsEnabled: true }, true, language);
+    } catch {
+      setReminderError(t('notificationPermissionUnavailable'));
+    } finally {
+      setTogglingReminders(false);
     }
   }
 
@@ -56,23 +98,19 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen scroll>
-      <AppHeader title="Settings" subtitle="Profile, notifications, and session" showBack />
+    <Screen scroll contentContainerStyle={styles.content}>
+      <AppHeader
+        title={t('settings')}
+        subtitle={t('settingsDataSubtitle')}
+        showBack
+      />
 
       <View style={styles.section}>
-        <SectionHeader
-          title="Your profile"
-          subtitle="Contact details associated with this account"
-        />
+        <SectionHeader title={t('profileSection')} subtitle={t('profileSectionSubtitle')} />
         <Card style={styles.card}>
-          {saved ? (
-            <NoticeBanner
-              message="Profile details were saved on this device."
-              tone="success"
-            />
-          ) : null}
+          {saved ? <NoticeBanner message={t('profileSaved')} tone="success" /> : null}
           <TextField
-            label="Full name"
+            label={t('fullName')}
             value={name}
             onChangeText={(value) => {
               setName(value);
@@ -84,89 +122,119 @@ export default function SettingsScreen() {
             required
           />
           <TextField
-            label="Phone"
+            label={t('phone')}
             value={phone}
             onChangeText={(value) => {
               setPhone(value);
               setSaved(false);
             }}
-            placeholder="Optional contact number"
+            placeholder={t('phonePlaceholder')}
             keyboardType="phone-pad"
             icon="call-outline"
           />
           <TextField
-            label="Email"
+            label={t('email')}
             value={user?.email ?? ''}
             editable={false}
             icon="mail-outline"
-            hint="The sign-in email cannot be changed in the app."
+            hint={t('emailHint')}
           />
           <Button
-            label="Save profile"
+            label={t('saveProfile')}
             icon="checkmark-outline"
             onPress={() => void handleSaveProfile()}
             loading={saving}
             fullWidth
           />
           <AppText variant="caption" color={colors.textMuted}>
-            In this build, profile edits are stored locally on the device and are not submitted to
-            a backend.
+            {t('profileLocalNote')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
         <SectionHeader
-          title="Notifications"
-          subtitle="Choose which risk categories should prompt alerts"
+          title={t('notificationsSection')}
+          subtitle={t('notificationsSectionSubtitle')}
         />
         <Card style={styles.card}>
+          {reminderError ? <NoticeBanner message={reminderError} tone="danger" /> : null}
+          <SwitchRow
+            title={t('reminderNotifications')}
+            description={t('reminderNotificationsDesc')}
+            value={state.notificationsEnabled}
+            disabled={togglingReminders}
+            onChange={(value) => void handleToggleReminders(value)}
+          />
+          <View style={styles.divider} />
+          <AppText variant="smallStrong" color={colors.textSecondary}>
+            {t('riskAlertsSection')}
+          </AppText>
           {loading ? (
             <AppText variant="small" color={colors.textSecondary}>
-              Loading preferences…
+              {t('loading')}
             </AppText>
           ) : (
             <>
               <SwitchRow
-                title="High-risk alerts"
-                description="Prompt follow-up when a high-risk category is recorded."
+                title={t('highRiskAlerts')}
+                description={t('highRiskAlertsDesc')}
                 value={preferences.notifications.high}
                 onChange={(value) => void updateNotifications({ high: value })}
               />
               <View style={styles.divider} />
               <SwitchRow
-                title="Medium-risk alerts"
-                description="Show prompts for medium-risk categories."
+                title={t('mediumRiskAlerts')}
+                description={t('mediumRiskAlertsDesc')}
                 value={preferences.notifications.medium}
                 onChange={(value) => void updateNotifications({ medium: value })}
               />
               <View style={styles.divider} />
               <SwitchRow
-                title="Low-risk alerts"
-                description="Include low-risk category notifications."
+                title={t('lowRiskAlerts')}
+                description={t('lowRiskAlertsDesc')}
                 value={preferences.notifications.low}
                 onChange={(value) => void updateNotifications({ low: value })}
               />
             </>
           )}
           <AppText variant="caption" color={colors.textMuted}>
-            Preferences are stored locally. Push notifications are not enabled in this build.
+            {t('preferencesLocalNote')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Session" subtitle="Manage access on this device" />
+        <SectionHeader title={t('farmDataSection')} subtitle={t('farmDataSubtitle')} />
+        <Card padded={false} style={styles.menuCard}>
+          <MenuRow
+            icon="bar-chart-outline"
+            title={t('monthlyReport')}
+            subtitle={t('monthlyReportSubtitle')}
+            onPress={() => router.push('/report')}
+          />
+          <View style={styles.divider} />
+          <MenuRow
+            icon="cloud-upload-outline"
+            title={t('backupRestore')}
+            subtitle={t('backupRestoreSubtitle')}
+            onPress={() => router.push('/backup')}
+          />
+        </Card>
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeader title={t('sessionSection')} subtitle={t('sessionSubtitle')} />
         <Card style={styles.card}>
           <Button
-            label="Sign out"
+            label={t('signOut')}
             icon="log-out-outline"
             variant="danger"
             onPress={() => setConfirmingLogout(true)}
             fullWidth
           />
           <AppText variant="caption" color={colors.textMuted}>
-            Signing out removes cached herd data from this device.
+            {t('signOutConfirmMessage')}
           </AppText>
         </Card>
       </View>
@@ -179,9 +247,10 @@ export default function SettingsScreen() {
 
       <ConfirmDialog
         visible={confirmingLogout}
-        title="Sign out?"
-        message="Cached herd data for this session will be removed from this device. You will need to sign in again to continue."
-        confirmLabel="Sign out"
+        title={t('signOutConfirmTitle')}
+        message={t('signOutConfirmMessage')}
+        confirmLabel={t('signOut')}
+        cancelLabel={t('cancel')}
         destructive
         loading={loggingOut}
         onCancel={() => setConfirmingLogout(false)}
@@ -196,11 +265,13 @@ function SwitchRow({
   description,
   value,
   onChange,
+  disabled = false,
 }: {
   title: string;
   description: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <View style={styles.switchRow}>
@@ -213,6 +284,7 @@ function SwitchRow({
       <Switch
         value={value}
         onValueChange={onChange}
+        disabled={disabled}
         trackColor={{ false: colors.borderStrong, true: colors.accent }}
         thumbColor={colors.surface}
         accessibilityLabel={title}
@@ -222,11 +294,17 @@ function SwitchRow({
 }
 
 const styles = StyleSheet.create({
+  content: {
+    paddingBottom: spacing.huge,
+  },
   section: {
     marginBottom: spacing.xl,
   },
   card: {
     gap: spacing.md,
+  },
+  menuCard: {
+    paddingHorizontal: spacing.lg,
   },
   switchRow: {
     flexDirection: 'row',

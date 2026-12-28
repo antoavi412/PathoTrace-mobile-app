@@ -28,6 +28,15 @@ export function demoResource<T>(data: T): Resource<T> {
   };
 }
 
+export function localResource<T>(data: T): Resource<T> {
+  return {
+    data,
+    source: 'local',
+    fetchedAt: new Date().toISOString(),
+    stale: false,
+  };
+}
+
 export async function resolveResource<T>(options: ResolveOptions<T>): Promise<Resource<T>> {
   if (IS_DEMO_MODE) {
     return demoResource(await options.demo());

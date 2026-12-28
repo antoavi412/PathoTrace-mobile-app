@@ -12,9 +12,11 @@ import { Screen } from '@/components/ui/screen';
 import { SectionHeader } from '@/components/ui/section-header';
 import { colors, radius, spacing } from '@/constants/theme';
 import { clearScopedValues } from '@/database';
+import { useLanguage } from '@/features/language/language-context';
 import { queryClient } from '@/services/query-client';
 
 export default function PrivacyScreen() {
+  const { t } = useLanguage();
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [cleared, setCleared] = useState(false);
@@ -34,8 +36,8 @@ export default function PrivacyScreen() {
   return (
     <Screen scroll>
       <AppHeader
-        title="Privacy and data"
-        subtitle="What is stored on this device and how it is used"
+        title={t('privacy')}
+        subtitle={t('privacyHeaderSubtitle')}
         showBack
       />
 
@@ -43,79 +45,72 @@ export default function PrivacyScreen() {
 
       {cleared ? (
         <NoticeBanner
-          title="Cached data cleared"
-          message="Herds, assessments, alerts, and locally saved observations have been removed from this device."
+          title={t('cachedClearedTitle')}
+          message={t('cachedClearedMessage')}
           tone="success"
           style={styles.spaced}
         />
       ) : null}
 
       <View style={styles.section}>
-        <SectionHeader title="What the app stores" />
+        <SectionHeader title={t('whatAppStores')} />
         <Card style={styles.card}>
           <DataPoint
             icon="key-outline"
-            title="Session details"
-            body="The signed-in session is kept in secure device storage on native platforms. On web, browser storage is used because secure native storage is unavailable."
+            title={t('sessionDetailsTitle')}
+            body={t('sessionDetailsBody')}
           />
           <DataPoint
             icon="archive-outline"
-            title="Cached records"
-            body="Cattle records, assessments, alerts, health records, and preferences are cached locally so previously synchronized information can be reviewed when connectivity is limited."
+            title={t('cachedRecordsTitle')}
+            body={t('cachedRecordsBody')}
           />
           <DataPoint
             icon="cloud-upload-outline"
-            title="Pending observations"
-            body="If a veterinarian saves an observation while offline, it is stored locally and queued for retry. The queue is scoped to that user account."
+            title={t('pendingObservationsTitle')}
+            body={t('pendingObservationsBody')}
           />
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="How data is used" />
+        <SectionHeader title={t('howDataUsed')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            Data is used only to display herd information, assessment history, alerts, and
-            veterinary notes inside the app. This build does not include third-party analytics or
-            advertising libraries.
+            {t('howDataUsedBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Access and authorization" />
+        <SectionHeader title={t('accessAuthorization')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            The app hides actions that do not match your role, but the mobile interface is not the
-            security boundary. Any connected backend must enforce authentication and authorization
-            for every protected record.
+            {t('accessAuthorizationBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Demonstration data" />
+        <SectionHeader title={t('demonstrationData')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            When no API is configured, the app uses a clearly labelled demonstration dataset. Demo
-            cattle, assessments, and observations are not real farm records and must not be used for
-            clinical decisions.
+            {t('demonstrationDataBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
         <SectionHeader
-          title="Clear cached data"
-          subtitle="Remove locally cached records without signing out"
+          title={t('clearCachedData')}
+          subtitle={t('clearCachedDataSubtitle')}
         />
         <Card style={styles.card}>
           <AppText variant="small" color={colors.textSecondary}>
-            This removes cached herd data, preferences, and queued observations for the current
-            account. The secure session is kept until you sign out.
+            {t('clearCachedDataBody')}
           </AppText>
           <Button
-            label="Clear cached data"
+            label={t('clearCachedData')}
             icon="trash-outline"
             variant="secondary"
             onPress={() => setConfirming(true)}
@@ -125,27 +120,26 @@ export default function PrivacyScreen() {
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Retention" />
+        <SectionHeader title={t('retention')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            Signing out deletes the stored session, clears the account-scoped cache, and removes
-            queued local data. Uninstalling the app removes all local data managed by the app.
+            {t('retentionBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.footer}>
         <AppText variant="caption" color={colors.textMuted} center>
-          A formal privacy policy must be supplied by the PathoTrace service operator before a
-          production release.
+          {t('privacyFooter')}
         </AppText>
       </View>
 
       <ConfirmDialog
         visible={confirming}
-        title="Clear cached data?"
-        message="Cached herd records, alerts, preferences, and queued observations for this account will be removed from this device."
-        confirmLabel="Clear data"
+        title={t('clearCachedDataConfirmTitle')}
+        message={t('clearCachedDataConfirmMessage')}
+        confirmLabel={t('clearData')}
+        cancelLabel={t('cancel')}
         destructive
         loading={clearing}
         onCancel={() => setConfirming(false)}

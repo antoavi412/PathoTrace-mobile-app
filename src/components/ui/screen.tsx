@@ -1,5 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useSegments } from 'expo-router';
 import {
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -7,7 +9,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 
 import { colors, maxContentWidth, spacing } from '@/constants/theme';
 import { useNetwork } from '@/features/network/network-provider';
@@ -47,6 +49,13 @@ export function Screen({
   onRefresh,
   style,
 }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const segments = useSegments();
+  // Tab screens sit above the tab bar (which already handles the bottom inset).
+  // Stack screens need the home-indicator inset added to their scroll padding.
+  const insideTabs = (segments as string[]).includes('(tabs)');
+  const extraBottom = !insideTabs && !edges.includes('bottom') ? insets.bottom : 0;
+
   const innerStyle = [styles.inner, padded && styles.padded, contentContainerStyle];
 
   return (
@@ -55,8 +64,14 @@ export function Screen({
       {scroll ? (
         <ScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            extraBottom > 0 && { paddingBottom: extraBottom },
+          ]}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
           refreshControl={
             onRefresh ? (
               <RefreshControl

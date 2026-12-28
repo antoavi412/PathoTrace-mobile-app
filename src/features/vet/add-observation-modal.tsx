@@ -17,6 +17,7 @@ import { TextField } from '@/components/ui/text-field';
 import { IS_DEMO_MODE } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
 import { useAddObservation } from '@/features/cow/use-cow-records';
+import { useLanguage } from '@/features/language/language-context';
 import { getErrorMessage } from '@/utils/errors';
 
 export function AddObservationModal({
@@ -28,6 +29,7 @@ export function AddObservationModal({
   cowLabel: string;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const [note, setNote] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const mutation = useAddObservation(cowId);
@@ -36,7 +38,7 @@ export function AddObservationModal({
     setValidationError(null);
     const trimmed = note.trim();
     if (trimmed.length < 10) {
-      setValidationError('Enter a clear observation of at least 10 characters.');
+      setValidationError(t('observationMinLength'));
       return;
     }
 
@@ -53,7 +55,7 @@ export function AddObservationModal({
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t('close')} />
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.handle} />
           <View style={styles.header}>
@@ -61,14 +63,14 @@ export function AddObservationModal({
               <Ionicons name="medkit-outline" size={20} color={colors.primary} />
             </View>
             <View style={styles.headerText}>
-              <AppText variant="heading">Add observation</AppText>
+              <AppText variant="heading">{t('addObservationTitle')}</AppText>
               <AppText variant="small" color={colors.textSecondary}>
                 {cowLabel}
               </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close observation form"
+              accessibilityLabel={t('close')}
               onPress={onClose}
               hitSlop={8}
               style={styles.close}>
@@ -79,7 +81,7 @@ export function AddObservationModal({
           <View style={styles.body}>
             {IS_DEMO_MODE ? (
               <NoticeBanner
-                message="Demonstration build: observations are stored locally on this device and labelled as demo data."
+                message={t('observationDemoNote')}
                 tone="warning"
               />
             ) : null}
@@ -93,29 +95,29 @@ export function AddObservationModal({
             ) : null}
 
             <TextField
-              label="Observation"
+              label={t('observationLabel')}
               value={note}
               onChangeText={setNote}
-              placeholder="Record findings, follow-up actions, or guidance…"
+              placeholder={t('observationPlaceholder')}
               multiline
               numberOfLines={5}
               textAlignVertical="top"
               style={styles.input}
-              hint="Visible to authorized users reviewing this animal. Do not record unrelated personal data."
+              hint={t('observationHint')}
               required
             />
           </View>
 
           <View style={styles.actions}>
             <Button
-              label="Cancel"
+              label={t('cancel')}
               variant="secondary"
               onPress={onClose}
               disabled={mutation.isPending}
               style={styles.action}
             />
             <Button
-              label="Save observation"
+              label={t('saveObservation')}
               onPress={() => void handleSave()}
               loading={mutation.isPending}
               style={styles.action}

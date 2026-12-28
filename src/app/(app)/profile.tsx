@@ -17,12 +17,14 @@ import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
 import { useFarmData } from '@/features/farm/farm-context';
 import { useLanguage } from '@/features/language/language-context';
+import { canAccessVetWorkspace } from '@/utils/permissions';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { state, updateFarmerMeta } = useFarmData();
   const { t } = useLanguage();
+  const isVet = canAccessVetWorkspace(user);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -43,9 +45,9 @@ export default function ProfileScreen() {
 
       <Card style={styles.identity}>
         <View style={styles.identityTop}>
-          <Avatar name={user?.name ?? 'Farmer'} size={58} />
+          <Avatar name={user?.name ?? t('profileFallbackName')} size={58} />
           <View style={styles.identityText}>
-            <AppText variant="heading">{user?.name ?? 'Farmer'}</AppText>
+            <AppText variant="heading">{user?.name ?? t('profileFallbackName')}</AppText>
             <View style={styles.locationRow}>
               <Ionicons name="location-outline" size={13} color={colors.textSecondary} />
               <AppText variant="small" color={colors.textSecondary}>
@@ -78,7 +80,7 @@ export default function ProfileScreen() {
       </Card>
 
       <View style={styles.section}>
-        <SectionHeader title="Preferences" />
+        <SectionHeader title={t('preferences')} />
         <Card style={styles.prefCard}>
           <View style={styles.prefRow}>
             <View style={styles.prefText}>
@@ -94,7 +96,7 @@ export default function ProfileScreen() {
             <View style={styles.prefText}>
               <AppText variant="bodyStrong">{t('govtNotifications')}</AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Outbreak alerts, camps & subsidies
+                {t('govtNotificationsDesc')}
               </AppText>
             </View>
             <Switch
@@ -118,18 +120,50 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Information" />
+        <SectionHeader title={t('information')} />
         <Card padded={false} style={styles.menuCard}>
+          {isVet ? (
+            <>
+              <MenuRow
+                icon="medkit-outline"
+                title={t('vetWorkspace')}
+                subtitle={t('vetWorkspaceSubtitle')}
+                onPress={() => router.push('/vet')}
+              />
+              <View style={styles.divider} />
+            </>
+          ) : null}
+          <MenuRow
+            icon="settings-outline"
+            title={t('settings')}
+            subtitle={t('settingsDataSubtitle')}
+            onPress={() => router.push('/settings')}
+          />
+          <View style={styles.divider} />
+          <MenuRow
+            icon="bar-chart-outline"
+            title={t('monthlyReport')}
+            subtitle={t('monthlyReportSubtitle')}
+            onPress={() => router.push('/report')}
+          />
+          <View style={styles.divider} />
+          <MenuRow
+            icon="cloud-upload-outline"
+            title={t('backupRestore')}
+            subtitle={t('backupRestoreSubtitle')}
+            onPress={() => router.push('/backup')}
+          />
+          <View style={styles.divider} />
           <MenuRow
             icon="shield-checkmark-outline"
-            title="Privacy and data"
-            subtitle="Local storage details"
+            title={t('privacy')}
+            subtitle={t('privacySubtitle')}
             onPress={() => router.push('/privacy')}
           />
           <View style={styles.divider} />
           <MenuRow
             icon="information-circle-outline"
-            title="About PathoTrace"
+            title={t('about')}
             subtitle={`v${APP_VERSION}`}
             onPress={() => router.push('/about')}
           />
@@ -141,7 +175,7 @@ export default function ProfileScreen() {
           <MenuRow
             icon="log-out-outline"
             title={t('signOut')}
-            subtitle="End this session on the device"
+            subtitle={t('signOutSubtitle')}
             tone={colors.danger}
             soft={colors.dangerSoft}
             destructive
@@ -152,9 +186,10 @@ export default function ProfileScreen() {
 
       <ConfirmDialog
         visible={confirmingLogout}
-        title="Sign out?"
-        message="You can sign back in anytime. Local farm entries remain safely on this device."
+        title={t('signOutConfirmTitle')}
+        message={t('signOutConfirmMessage')}
         confirmLabel={t('signOut')}
+        cancelLabel={t('cancel')}
         destructive
         loading={loggingOut}
         onCancel={() => setConfirmingLogout(false)}

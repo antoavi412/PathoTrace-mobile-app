@@ -1,13 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CowListItem } from '@/components/cow-list-item';
 import { AppText } from '@/components/ui/app-text';
 import { SearchBar } from '@/components/ui/search-bar';
 import { EmptyState } from '@/components/ui/states';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { Cow } from '@/types';
 
 export function CowPicker({
@@ -24,6 +33,8 @@ export function CowPicker({
   onClose: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -36,21 +47,35 @@ export function CowPicker({
   }, [cows, search]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
-        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.overlay}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessibilityLabel={t('closeLabel')}
+        />
+        <View
+          accessibilityViewIsModal
+          style={[styles.sheet, { paddingBottom: Math.max(spacing.md, insets.bottom + spacing.sm) }]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <AppText variant="heading">Select an animal</AppText>
+              <AppText variant="heading">{t('selectAnimal')}</AppText>
               <AppText variant="small" color={colors.textSecondary}>
-                Choose the cow this assessment relates to.
+                {t('selectAnimalDescPicker')}
               </AppText>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close animal picker"
+              accessibilityLabel={t('closeAnimalPicker')}
               onPress={onClose}
               hitSlop={8}
               style={styles.close}>
@@ -61,14 +86,16 @@ export function CowPicker({
           <SearchBar
             value={search}
             onChangeText={setSearch}
-            placeholder="Search tag, name, or breed…"
-            accessibilityLabel="Search animals"
+            placeholder={t('searchAnimalsPlaceholder')}
+            accessibilityLabel={t('searchAnimalsLabel')}
           />
 
           <FlatList
             data={filtered}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.list}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
             renderItem={({ item }) => (
@@ -90,13 +117,13 @@ export function CowPicker({
             ListEmptyComponent={
               <EmptyState
                 icon="search-outline"
-                title="No animals found"
-                message="Try a different search term."
+                title={t('noAnimalsFound')}
+                message={t('noAnimalsSearchMessage')}
               />
             }
           />
-        </SafeAreaView>
-      </View>
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -108,12 +135,14 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheet: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     backgroundColor: colors.background,
     borderTopLeftRadius: radius.xxl,
     borderTopRightRadius: radius.xxl,
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    maxHeight: '86%',
+    maxHeight: '88%',
     gap: spacing.md,
   },
   handle: {
@@ -135,8 +164,8 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   close: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,

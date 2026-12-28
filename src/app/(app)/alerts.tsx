@@ -17,11 +17,13 @@ import {
   useMarkAlertRead,
   useMarkAllAlertsRead,
 } from '@/features/alerts/use-alerts';
+import { useLanguage } from '@/features/language/language-context';
 
 type Filter = 'all' | 'unread';
 
 export default function AlertsScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<Filter>('all');
   const query = useAlerts();
   const markRead = useMarkAlertRead();
@@ -43,13 +45,13 @@ export default function AlertsScreen() {
   return (
     <Screen scroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
       <AppHeader
-        title="Alerts"
-        subtitle="Assessment notifications and follow-up prompts"
+        title={t('alerts')}
+        subtitle={t('alertsSubtitle')}
         showBack
         right={
           unread.length > 0 ? (
             <Button
-              label="Mark all"
+              label={t('markAll')}
               size="sm"
               variant="secondary"
               loading={markAllRead.isPending}
@@ -62,7 +64,7 @@ export default function AlertsScreen() {
       <DemoModeBanner compact />
 
       {query.isLoading ? (
-        <LoadingState message="Loading alerts…" />
+        <LoadingState message={t('loadingAlerts')} />
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
@@ -75,36 +77,34 @@ export default function AlertsScreen() {
             <View style={styles.summaryMain}>
               <AppText variant="heading">{unread.length}</AppText>
               <AppText variant="small" color={colors.textSecondary}>
-                unread {unread.length === 1 ? 'alert' : 'alerts'}
+                {t('unreadAlerts')}
               </AppText>
             </View>
             <AppText variant="caption" color={colors.textMuted} style={styles.summaryNote}>
-              Open an alert to review the linked assessment or cattle record.
+              {t('alertsSummaryNote')}
             </AppText>
           </Card>
 
           <View style={styles.filters}>
             <FilterChips
               options={[
-                { value: 'all', label: 'All alerts', count: alerts.length },
-                { value: 'unread', label: 'Unread', count: unread.length },
+                { value: 'all', label: t('allAlerts'), count: alerts.length },
+                { value: 'unread', label: t('unread'), count: unread.length },
               ]}
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
-              accessibilityLabel="Filter alerts"
+              accessibilityLabel={t('filterAlerts')}
             />
           </View>
 
           {visible.length === 0 ? (
             <EmptyState
               icon={filter === 'unread' ? 'checkmark-done-outline' : 'notifications-off-outline'}
-              title={filter === 'unread' ? 'You are all caught up' : 'No alerts available'}
+              title={filter === 'unread' ? t('caughtUpTitle') : t('noAlertsTitle')}
               message={
-                filter === 'unread'
-                  ? 'There are no unread assessment alerts right now.'
-                  : 'Alerts will appear here when new assessment notifications are recorded.'
+                filter === 'unread' ? t('noUnreadMessage') : t('noAlertsMessage')
               }
-              actionLabel={filter === 'unread' ? 'Show all alerts' : undefined}
+              actionLabel={filter === 'unread' ? t('showAllAlerts') : undefined}
               onAction={filter === 'unread' ? () => setFilter('all') : undefined}
             />
           ) : (
@@ -120,8 +120,7 @@ export default function AlertsScreen() {
           )}
 
           <AppText variant="caption" color={colors.textMuted} center style={styles.footnote}>
-            Alerts are generated from recorded assessment categories, not from invented prediction
-            results.
+            {t('alertsFootnote')}
           </AppText>
         </>
       )}

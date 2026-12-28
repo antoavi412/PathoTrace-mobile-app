@@ -1,26 +1,26 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/ui/app-header';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { AiDisclaimer, DemoModeBanner, NoticeBanner } from '@/components/ui/notice-banner';
+import { AiDisclaimer, NoticeBanner } from '@/components/ui/notice-banner';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
-import { ErrorState, LoadingState } from '@/components/ui/states';
-import { IS_DEMO_MODE } from '@/constants/config';
+import { LoadingState } from '@/components/ui/states';
 import { colors, radius, spacing } from '@/constants/theme';
 import { CowPicker } from '@/features/assessments/cow-picker';
 import { useSubmitAssessment } from '@/features/assessments/use-assessments';
-import { useAllCows } from '@/features/herd/use-herd';
-import { useNetwork } from '@/features/network/network-provider';
+import { useFarmCows } from '@/features/farm/use-farm-cows';
+import { useLanguage } from '@/features/language/language-context';
 import type { AssessmentInput, Cow } from '@/types';
 import { getErrorMessage } from '@/utils/errors';
 import {
   ASSESSMENT_NUMERIC_RULES,
+  assessmentRuleUnit,
   hasErrors,
   parseNumericInput,
   validateAssessmentForm,
@@ -47,27 +47,14 @@ function defaultsFor(cow: Cow | undefined): Record<string, string> {
 export default function NewAssessmentScreen() {
   const params = useLocalSearchParams<{ cowId?: string }>();
   const presetCowId = Array.isArray(params.cowId) ? params.cowId[0] : params.cowId;
-  const cowsQuery = useAllCows();
-  const cows = useMemo(() => cowsQuery.data?.data ?? [], [cowsQuery.data]);
+  const { cows, loaded } = useFarmCows();
+  const { t } = useLanguage();
 
-  if (cowsQuery.isLoading) {
+  if (!loaded) {
     return (
       <Screen>
-        <AppHeader title="Request assessment" showBack />
-        <LoadingState message="Loading herd records…" />
-      </Screen>
-    );
-  }
-
-  if (cowsQuery.isError) {
-    return (
-      <Screen>
-        <AppHeader title="Request assessment" showBack />
-        <ErrorState
-          error={cowsQuery.error}
-          onRetry={() => void cowsQuery.refetch()}
-          title="Unable to load herd records"
-        />
+        <AppHeader title={t('assessmentRequestTitle')} showBack />
+        <LoadingState message={t('loadingHerdRecords')} />
       </Screen>
     );
   }
@@ -83,9 +70,11 @@ function AssessmentForm({
   presetCowId?: string;
 }) {
   const router = useRouter();
-  const { isOnline } = useNetwork();
+  const { t } = useLanguage();
   const submit = useSubmitAssessment();
-  const presetCow = presetCowId ? cows.find((cow) => cow.id === presetCowId) : undefined;
+  const presetCow = presetCowId
+    ? cows.find((cow) => cow.id === presetCowId || cow.tagId === presetCowId)
+    : undefined;
 
   const [selectedCowId, setSelectedCowId] = useState<string | undefined>(presetCow?.id);
   const [values, setValues] = useState<Record<string, string>>(() => defaultsFor(presetCow));
@@ -118,13 +107,9 @@ function AssessmentForm({
 
   async function handleSubmit() {
     setServerError(null);
-    const validationErrors = validateAssessmentForm(selectedCowId, values);
+    const validationErrors = validateAssessmentForm(selectedCowId, values, t);
     setErrors(validationErrors);
     if (hasErrors(validationErrors) || !selectedCowId) return;
-    if (!isOnline) {
-      setServerError('Connect to the internet to request an assessment.');
-      return;
-    }
 
     const input: AssessmentInput = {
       cowId: selectedCowId,
@@ -146,12 +131,10 @@ function AssessmentForm({
   return (
     <Screen scroll>
       <AppHeader
-        title="Request assessment"
-        subtitle="Record the inputs required for a mastitis risk assessment"
+        title={t('assessmentRequestTitle')}
+        subtitle={t('assessmentRequestSubtitle')}
         showBack
       />
-
-      <DemoModeBanner />
 
       <Card style={styles.formCard}>
         <View style={styles.sectionHeader}>
@@ -161,16 +144,16 @@ function AssessmentForm({
             </AppText>
           </View>
           <View style={styles.sectionTitle}>
-            <AppText variant="subheading">Select the animal</AppText>
+            <AppText variant="subheading">{t('selectAnimal')}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              Only cattle returned for your account are listed.
+              {t('selectAnimalDesc')}
             </AppText>
           </View>
         </View>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Select an animal"
+          accessibilityLabel={t('selectAnimal')}
           onPress={() => setPickerOpen(true)}
           style={({ pressed }) => [
             styles.selector,
@@ -194,10 +177,10 @@ function AssessmentForm({
             ) : (
               <>
                 <AppText variant="bodyStrong" color={colors.textSecondary}>
-                  Choose a cow
+                  {t('chooseCow')}
                 </AppText>
                 <AppText variant="caption" color={colors.textMuted}>
-                  Tag number or name
+                  {t('tagOrName')}
                 </AppText>
               </>
             )}
@@ -219,66 +202,59 @@ function AssessmentForm({
             </AppText>
           </View>
           <View style={styles.sectionTitle}>
-            <AppText variant="subheading">Assessment inputs</AppText>
+            <AppText variant="subheading">{t('assessmentInputs')}</AppText>
             <AppText variant="caption" color={colors.textSecondary}>
-              Use values from the herd records, milk testing, or available sensor readings.
+              {t('assessmentInputsDesc')}
             </AppText>
           </View>
         </View>
 
-        {ASSESSMENT_NUMERIC_RULES.map((rule) => (
-          <TextField
-            key={rule.key}
-            label={rule.label}
-            value={values[rule.key]}
-            onChangeText={(text) =>
-              setValues((current) => ({ ...current, [rule.key]: text }))
-            }
-            placeholder="Enter value"
-            keyboardType={rule.key === 'somaticCellCount' ? 'number-pad' : 'decimal-pad'}
-            hint={
-              rule.unit
-                ? `${rule.unit} · allowed ${rule.min.toLocaleString('en-GB')}–${rule.max.toLocaleString('en-GB')}`
-                : `Allowed ${rule.min}–${rule.max}`
-            }
-            error={errors[rule.key]}
-            required
-          />
-        ))}
+        {ASSESSMENT_NUMERIC_RULES.map((rule) => {
+          const unit = assessmentRuleUnit(rule, t);
+          return (
+            <TextField
+              key={rule.key}
+              label={t(rule.labelKey)}
+              value={values[rule.key]}
+              onChangeText={(text) =>
+                setValues((current) => ({ ...current, [rule.key]: text }))
+              }
+              placeholder={t('enterValue')}
+              keyboardType={rule.key === 'somaticCellCount' ? 'number-pad' : 'decimal-pad'}
+              hint={
+                unit
+                  ? `${unit} · ${t('allowedLabel')} ${rule.min.toLocaleString('en-GB')}–${rule.max.toLocaleString('en-GB')}`
+                  : `${t('allowedLabel')} ${rule.min}–${rule.max}`
+              }
+              error={errors[rule.key]}
+              required
+            />
+          );
+        })}
       </Card>
 
       <View style={styles.notes}>
         <AiDisclaimer />
-        {IS_DEMO_MODE ? (
-          <NoticeBanner
-            message="Demonstration submission: no ML model is connected. This build records a sample risk category based on existing demo data and does not calculate a probability."
-            tone="warning"
-          />
-        ) : null}
-        {!isOnline ? (
-          <NoticeBanner
-            message="Assessment requests require a connection to the configured inference service. Reconnect to continue."
-            tone="danger"
-            icon="cloud-offline-outline"
-          />
-        ) : null}
+        <NoticeBanner
+          message={t('noModelConnectedNotice')}
+          tone="warning"
+        />
         {serverError ? (
-          <NoticeBanner title="Assessment not submitted" message={serverError} tone="danger" />
+          <NoticeBanner title={t('assessmentNotSubmitted')} message={serverError} tone="danger" />
         ) : null}
       </View>
 
       <Button
-        label="Request assessment"
+        label={t('requestAssessment')}
         icon="pulse-outline"
         size="lg"
         fullWidth
         loading={submit.isPending}
-        disabled={!isOnline}
         onPress={() => void handleSubmit()}
       />
 
       <AppText variant="caption" color={colors.textMuted} center style={styles.footnote}>
-        A failed or unavailable assessment is never replaced with a made-up result.
+        {t('assessmentFootnote')}
       </AppText>
 
       <CowPicker

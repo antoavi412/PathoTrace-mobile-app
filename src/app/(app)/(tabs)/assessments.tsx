@@ -13,12 +13,14 @@ import { Screen } from '@/components/ui/screen';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { colors, spacing } from '@/constants/theme';
 import { useAssessments } from '@/features/assessments/use-assessments';
+import { useLanguage } from '@/features/language/language-context';
 import type { RiskCategory } from '@/types';
 
 type Filter = RiskCategory | 'all';
 
 export default function AssessmentsScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [filter, setFilter] = useState<Filter>('all');
   const query = useAssessments();
   const assessments = useMemo(() => query.data?.data ?? [], [query.data]);
@@ -45,11 +47,11 @@ export default function AssessmentsScreen() {
   return (
     <Screen scroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
       <AppHeader
-        title="Assessments"
-        subtitle="Risk assessment history across the herd"
+        title={t('assessmentsTitle')}
+        subtitle={t('assessmentsSubtitle')}
         right={
           <Button
-            label="New"
+            label={t('newLabel')}
             icon="add"
             size="sm"
             onPress={() => router.push('/assessment/new')}
@@ -60,7 +62,7 @@ export default function AssessmentsScreen() {
       <DemoModeBanner compact />
 
       {query.isLoading ? (
-        <LoadingState message="Loading assessments…" />
+        <LoadingState message={t('loadingAssessments')} />
       ) : query.isError ? (
         <ErrorState error={query.error} onRetry={() => void query.refetch()} />
       ) : (
@@ -73,7 +75,7 @@ export default function AssessmentsScreen() {
             <View>
               <AppText variant="heading">{counts.all}</AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Total assessments
+                {t('totalAssessments')}
               </AppText>
             </View>
             <View style={styles.summaryDivider} />
@@ -82,7 +84,7 @@ export default function AssessmentsScreen() {
                 {counts.high}
               </AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                High risk
+                {t('riskHighLabel')}
               </AppText>
             </View>
             <View style={styles.summaryDivider} />
@@ -91,7 +93,7 @@ export default function AssessmentsScreen() {
                 {counts.medium}
               </AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Medium risk
+                {t('riskMediumLabel')}
               </AppText>
             </View>
             <View style={styles.summaryDivider} />
@@ -100,7 +102,7 @@ export default function AssessmentsScreen() {
                 {counts.low}
               </AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Low risk
+                {t('riskLowLabel')}
               </AppText>
             </View>
           </Card>
@@ -108,27 +110,31 @@ export default function AssessmentsScreen() {
           <View style={styles.filters}>
             <FilterChips
               options={[
-                { value: 'all', label: 'All', count: counts.all },
-                { value: 'high', label: 'High', count: counts.high },
-                { value: 'medium', label: 'Medium', count: counts.medium },
-                { value: 'low', label: 'Low', count: counts.low },
+                { value: 'all', label: t('all'), count: counts.all },
+                { value: 'high', label: t('riskHighShort'), count: counts.high },
+                { value: 'medium', label: t('riskMediumShort'), count: counts.medium },
+                { value: 'low', label: t('riskLowShort'), count: counts.low },
               ]}
               value={filter}
               onChange={(value) => setFilter(value as Filter)}
-              accessibilityLabel="Filter assessments by risk category"
+              accessibilityLabel={t('filterAssessments')}
             />
           </View>
 
           {visible.length === 0 ? (
             <EmptyState
               icon="pulse-outline"
-              title={assessments.length === 0 ? 'No assessments yet' : 'No assessments in this category'}
+              title={
+                assessments.length === 0
+                  ? t('noAssessmentsTitle')
+                  : t('noAssessmentsCategoryTitle')
+              }
               message={
                 assessments.length === 0
-                  ? 'Request an assessment to create the first record for this herd.'
-                  : 'Choose another risk category to review more records.'
+                  ? t('noAssessmentsMessage')
+                  : t('noAssessmentsCategoryMessage')
               }
-              actionLabel={assessments.length === 0 ? 'Request assessment' : 'Show all'}
+              actionLabel={assessments.length === 0 ? t('requestAssessment') : t('showAll')}
               onAction={() =>
                 assessments.length === 0
                   ? router.push('/assessment/new')
@@ -153,7 +159,7 @@ export default function AssessmentsScreen() {
           )}
 
           <AppText variant="caption" color={colors.textMuted} center style={styles.footnote}>
-            Risk categories are estimates and are not confirmed veterinary diagnoses.
+            {t('assessmentsFootnote')}
           </AppText>
         </>
       )}

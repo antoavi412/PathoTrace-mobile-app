@@ -6,8 +6,11 @@ import { AppHeader } from '@/components/ui/app-header';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DueBadge } from '@/components/ui/due-badge';
 import { EntryModal } from '@/components/ui/entry-modal';
 import { ProfileAvatarButton } from '@/components/ui/profile-avatar-button';
+import { RowActions } from '@/components/ui/row-actions';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { colors, radius, spacing } from '@/constants/theme';
@@ -20,8 +23,10 @@ import {
   toDateKey,
 } from '@/services/farm-data';
 import type { FarmReminder } from '@/types/farm';
+import { calendarEventNotes, calendarEventTitle } from '@/utils/farm-events';
 
-const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAYS_EN = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAYS_TA = ['ஞா', 'தி', 'செ', 'பு', 'வி', 'வெ', 'ச'];
 
 function eventColor(category: FarmReminder['category']): string {
   switch (category) {
@@ -39,16 +44,23 @@ function eventColor(category: FarmReminder['category']): string {
 }
 
 export default function CalendarScreen() {
-  const { state, addReminder } = useFarmData();
-  const { t } = useLanguage();
+  const { state, addReminder, updateReminder, deleteReminder } = useFarmData();
+  const { language, t } = useLanguage();
+  const weekdays = language === 'ta' ? WEEKDAYS_TA : WEEKDAYS_EN;
 
   const today = new Date();
   const todayKey = offsetDateKey(0);
   const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedKey, setSelectedKey] = useState(todayKey);
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState<FarmReminder | null>(null);
+  const [deleting, setDeleting] = useState<FarmReminder | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
+  const [date, setDate] = useState(todayKey);
+  const [animalTag, setAnimalTag] = useState('');
+  const [notes, setNotes] = useState('');
   const [category, setCategory] = useState<FarmReminder['category']>('reminder');
 
   const events = useMemo(() => collectCalendarEvents(state), [state]);
@@ -80,27 +92,89 @@ export default function CalendarScreen() {
   const selectedEvents = eventsByDate.get(selectedKey) ?? [];
   const monthLabel = cursor.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
+  function shiftMonth(delta: number) {
+    const next = new Date(cursor.getFullYear(), cursor.getMonth() + delta, 1);
+    setCursor(next);
+    const isCurrentMonth =
+      next.getFullYear() === today.getFullYear() && next.getMonth() === today.getMonth();
+    setSelectedKey(isCurrentMonth ? todayKey : toDateKey(next));
+  }
+
+  function openAdd() {
+    setEditing(null);
+    setTitle('');
+    setDate(selectedKey);
+    setAnimalTag('');
+    setNotes('');
+    setCategory('reminder');
+    setFormError(null);
+    setAddOpen(true);
+  }
+
+  function openEdit(reminder: FarmReminder) {
+    setEditing(reminder);
+    setTitle(reminder.title);
+    setDate(reminder.date);
+    setAnimalTag(reminder.animalTag ?? '');
+    setNotes(reminder.notes ?? '');
+    setCategory(reminder.category);
+    setFormError(null);
+    setAddOpen(true);
+  }
+
   function saveReminder() {
-    if (!title.trim()) return;
-    addReminder({
-      date: selectedKey,
+    if (!title.trim()) {
+      setFormError(t('reminderTitleRequired'));
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date.trim())) {
+      setFormError(t('dateInvalid'));
+      return;
+    }
+    const payload = {
+      date: date.trim(),
       title: title.trim(),
       category,
-    });
+      animalTag: animalTag.trim() || undefined,
+      notes: notes.trim() || undefined,
+    };
+    if (editing) {
+      updateReminder(editing.id, payload);
+    } else {
+      addReminder(payload);
+    }
     setTitle('');
+    setEditing(null);
     setAddOpen(false);
+  }
+
+  function categoryLabel(cat: FarmReminder['category']): string {
+    switch (cat) {
+      case 'vaccine':
+        return t('eventVaccine');
+      case 'breeding':
+        return t('eventBreeding');
+      case 'camp':
+        return t('eventGovtCamp');
+      case 'payout':
+        return t('eventMilkPayout');
+      default:
+        return t('eventReminder');
+    }
   }
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
       <AppHeader
         title={t('calendarTitle')}
-        subtitle="Vaccines, breeding, camps & payouts"
+        subtitle={t('calendarSubtitle')}
         right={
           <View style={styles.headerRight}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => setAddOpen(true)}
+              accessibilityLabel={t('addReminder')}
+              onPress={openAdd}
+              hitSlop={4}
               style={({ pressed }) => [styles.addIcon, pressed && styles.pressed]}>
               <Ionicons name="add" size={20} color={colors.textInverse} />
             </Pressable>
@@ -113,21 +187,25 @@ export default function CalendarScreen() {
         <View style={styles.monthRow}>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
+            accessibilityLabel={t('previousMonth')}
+            hitSlop={4}
+            onPress={() => shiftMonth(-1)}
             style={styles.navBtn}>
             <Ionicons name="chevron-back" size={18} color={colors.text} />
           </Pressable>
           <AppText variant="subheading">{monthLabel}</AppText>
           <Pressable
             accessibilityRole="button"
-            onPress={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
+            accessibilityLabel={t('nextMonth')}
+            hitSlop={4}
+            onPress={() => shiftMonth(1)}
             style={styles.navBtn}>
             <Ionicons name="chevron-forward" size={18} color={colors.text} />
           </Pressable>
         </View>
 
         <View style={styles.weekRow}>
-          {WEEKDAYS.map((w, idx) => (
+          {weekdays.map((w, idx) => (
             <View key={`${w}-${idx}`} style={styles.weekCell}>
               <AppText variant="tiny" color={colors.textMuted}>
                 {w}
@@ -150,6 +228,10 @@ export default function CalendarScreen() {
               <Pressable
                 key={dateKey}
                 accessibilityRole="button"
+                accessibilityLabel={`${formatShortDate(dateKey)}${
+                  dayEvts.length > 0 ? `, ${dayEvts.length}` : ''
+                }`}
+                accessibilityState={{ selected: isSelected }}
                 onPress={() => setSelectedKey(dateKey)}
                 style={[
                   styles.dayCell,
@@ -199,7 +281,7 @@ export default function CalendarScreen() {
           <AppText variant="smallStrong" color={colors.textSecondary}>
             {formatShortDate(selectedKey)}
           </AppText>
-          <Pressable onPress={() => setAddOpen(true)}>
+          <Pressable onPress={openAdd}>
             <AppText variant="caption" color={colors.primary} style={styles.addLink}>
               + {t('addReminder')}
             </AppText>
@@ -212,48 +294,129 @@ export default function CalendarScreen() {
               {t('noEventsOnDay')}
             </AppText>
           ) : (
-            selectedEvents.map((evt, idx) => (
-              <View key={evt.id} style={[styles.agendaRow, idx > 0 && styles.divider]}>
-                <View style={[styles.agendaBar, { backgroundColor: eventColor(evt.category) }]} />
-                <View style={styles.flex1}>
-                  <AppText variant="smallStrong">{evt.title}</AppText>
-                  <AppText variant="caption" color={colors.textMuted}>
-                    {evt.animalTag ? `${evt.animalTag}` : evt.category.toUpperCase()}
-                    {evt.notes ? ` · ${evt.notes}` : ''}
-                  </AppText>
-                </View>
-              </View>
-            ))
+            selectedEvents.map((evt, idx) => {
+              const custom = state.reminders.find((r) => r.id === evt.id);
+              return (
+                <Pressable
+                  key={evt.id}
+                  accessibilityRole="button"
+                  disabled={!custom}
+                  onPress={() => {
+                    if (custom) openEdit(custom);
+                  }}
+                  style={[styles.agendaRow, idx > 0 && styles.divider]}>
+                  <View style={[styles.agendaBar, { backgroundColor: eventColor(evt.category) }]} />
+                  <View style={styles.flex1}>
+                    <AppText variant="smallStrong">{calendarEventTitle(evt, t)}</AppText>
+                    <AppText variant="caption" color={colors.textMuted}>
+                      {evt.animalTag ? `${evt.animalTag}` : categoryLabel(evt.category).toUpperCase()}
+                      {calendarEventNotes(evt, t) ? ` · ${calendarEventNotes(evt, t)}` : ''}
+                    </AppText>
+                  </View>
+                  <DueBadge dateKey={evt.date} todayKey={todayKey} />
+                  {custom ? (
+                    <RowActions
+                      editLabel={t('editReminder')}
+                      deleteLabel={t('delete')}
+                      onEdit={() => openEdit(custom)}
+                      onDelete={() => setDeleting(custom)}
+                    />
+                  ) : null}
+                </Pressable>
+              );
+            })
           )}
         </Card>
       </View>
 
       <EntryModal
         visible={addOpen}
-        title={t('addReminder')}
-        subtitle={formatShortDate(selectedKey)}
-        onClose={() => setAddOpen(false)}>
+        title={editing ? t('editReminder') : t('addReminder')}
+        subtitle={formatShortDate(date || selectedKey)}
+        onClose={() => {
+          setAddOpen(false);
+          setEditing(null);
+        }}>
+        {formError ? (
+          <AppText variant="small" color={colors.danger}>
+            {formError}
+          </AppText>
+        ) : null}
         <TextField
-          label="Title"
+          label={t('reminderTitleLabel')}
           value={title}
           onChangeText={setTitle}
-          placeholder="Call vet for deworming"
+          placeholder={t('reminderPlaceholder')}
           required
         />
+        <TextField
+          label={t('dateLabel')}
+          value={date}
+          onChangeText={setDate}
+          placeholder={todayKey}
+          required
+        />
+        <AppText variant="smallStrong">{t('reminderCategory')}</AppText>
         <View style={styles.catRow}>
-          {(['reminder', 'vaccine', 'breeding', 'payout'] as const).map((cat) => (
+          {(
+            [
+              { id: 'reminder', label: t('eventReminder') },
+              { id: 'vaccine', label: t('eventVaccine') },
+              { id: 'breeding', label: t('eventBreeding') },
+              { id: 'camp', label: t('eventGovtCamp') },
+              { id: 'payout', label: t('eventMilkPayout') },
+            ] as { id: FarmReminder['category']; label: string }[]
+          ).map((cat) => (
             <Pressable
-              key={cat}
-              onPress={() => setCategory(cat)}
-              style={[styles.catPill, category === cat && styles.catActive]}>
-              <AppText variant="tiny" color={category === cat ? colors.textInverse : colors.text}>
-                {cat.toUpperCase()}
+              key={cat.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: category === cat.id }}
+              onPress={() => setCategory(cat.id)}
+              style={[styles.catPill, category === cat.id && styles.catActive]}>
+              <AppText
+                variant="tiny"
+                color={category === cat.id ? colors.textInverse : colors.text}>
+                {cat.label}
               </AppText>
             </Pressable>
           ))}
         </View>
-        <Button label="Save reminder" onPress={saveReminder} fullWidth />
+        <TextField
+          label={t('animalTagOptional')}
+          value={animalTag}
+          onChangeText={setAnimalTag}
+          placeholder="TN-ER-0542"
+          autoCapitalize="characters"
+        />
+        <TextField
+          label={t('reminderNotes')}
+          value={notes}
+          onChangeText={setNotes}
+          placeholder={t('notesPlaceholder')}
+          multiline
+          numberOfLines={3}
+          textAlignVertical="top"
+        />
+        <Button
+          label={editing ? t('saveChanges') : t('saveReminder')}
+          onPress={saveReminder}
+          fullWidth
+        />
       </EntryModal>
+
+      <ConfirmDialog
+        visible={deleting !== null}
+        title={t('deleteRecordTitle')}
+        message={t('deleteRecordMessage')}
+        confirmLabel={t('delete')}
+        cancelLabel={t('cancel')}
+        destructive
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting) deleteReminder(deleting.id);
+          setDeleting(null);
+        }}
+      />
     </Screen>
   );
 }
@@ -269,15 +432,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   addIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   calendarCard: {
     gap: spacing.md,
+    padding: spacing.md,
   },
   monthRow: {
     flexDirection: 'row',
@@ -285,9 +449,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   navBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
@@ -359,8 +523,9 @@ const styles = StyleSheet.create({
   agendaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
     paddingVertical: spacing.md,
+    minHeight: 56,
   },
   agendaBar: {
     width: 4,
@@ -385,8 +550,10 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   catPill: {
+    minHeight: 38,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,

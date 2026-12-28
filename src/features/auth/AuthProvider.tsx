@@ -99,36 +99,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (identifier: string, password: string) => {
     const normalized = identifier.trim().toLowerCase();
     const digits = identifier.replace(/\D/g, '');
-    // Check locally registered farmers first (offline-first).
-    if (IS_DEMO_MODE) {
-      const stored = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY).catch(() => null);
-      const localMatch = stored?.value?.find(
-        (acc) =>
-          (acc.email.toLowerCase() === normalized ||
-            (digits.length >= 8 && acc.phone.replace(/\D/g, '').endsWith(digits.slice(-8)))) &&
-          acc.password === password
-      );
-      if (localMatch) {
-        const next: AuthSession = {
-          token: `demo-token-${localMatch.id}`,
-          user: {
-            id: localMatch.id,
-            name: localMatch.name,
-            email: localMatch.email,
-            phone: localMatch.phone,
-            role: 'farmer',
-            farmId: `farm-${localMatch.id}`,
-            farmName: localMatch.village,
-          },
-        };
-        setApiToken(next.token);
-        setCacheScope(next.user.id);
-        await persistSession(next);
-        setSessionExpired(false);
-        setSession(next);
-        setStatus('authenticated');
-        return;
-      }
+    // Locally registered farmer accounts live in device storage and must stay
+    // usable in both demo and connected builds.
+    const stored = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY, false).catch(
+      () => null
+    );
+    const localMatch = stored?.value?.find(
+      (acc) =>
+        (acc.email.toLowerCase() === normalized ||
+          (digits.length >= 8 && acc.phone.replace(/\D/g, '').endsWith(digits.slice(-8)))) &&
+        acc.password === password
+    );
+    if (localMatch) {
+      const next: AuthSession = {
+        token: `demo-token-${localMatch.id}`,
+        user: {
+          id: localMatch.id,
+          name: localMatch.name,
+          email: localMatch.email,
+          phone: localMatch.phone,
+          role: 'farmer',
+          farmId: `farm-${localMatch.id}`,
+          farmName: localMatch.village,
+        },
+      };
+      setApiToken(next.token);
+      setCacheScope(next.user.id);
+      await persistSession(next);
+      setSessionExpired(false);
+      setSession(next);
+      setStatus('authenticated');
+      return;
     }
 
     const next = await loginService(identifier, password);
@@ -154,9 +155,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: input.password,
     };
 
-    const existing = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY).catch(() => null);
+    const existing = await readValue<LocalFarmerAccount[]>(LOCAL_FARMERS_KEY, false).catch(
+      () => null
+    );
     const nextList = [account, ...(existing?.value ?? [])];
-    await writeValue(LOCAL_FARMERS_KEY, nextList);
+    await writeValue(LOCAL_FARMERS_KEY, nextList, false);
 
     const next: AuthSession = {
       token: `demo-token-${id}`,

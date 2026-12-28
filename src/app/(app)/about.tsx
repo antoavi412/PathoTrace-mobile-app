@@ -8,13 +8,15 @@ import { Card } from '@/components/ui/card';
 import { AiDisclaimer, DemoModeBanner } from '@/components/ui/notice-banner';
 import { Screen } from '@/components/ui/screen';
 import { SectionHeader } from '@/components/ui/section-header';
-import { APP_VERSION, IS_DEMO_MODE } from '@/constants/config';
+import { APP_VERSION } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 
 export default function AboutScreen() {
+  const { t } = useLanguage();
   return (
     <Screen scroll>
-      <AppHeader title="About PathoTrace" showBack />
+      <AppHeader title={t('about')} showBack />
 
       <View style={styles.brand}>
         <AppLogo size={80} />
@@ -23,10 +25,10 @@ export default function AboutScreen() {
             PathoTrace
           </AppText>
           <AppText variant="small" color={colors.textSecondary} center>
-            Smarter cattle health. Earlier detection.
+            {t('aboutSubtitle')}
           </AppText>
           <AppText variant="caption" color={colors.textMuted} center>
-            Version {APP_VERSION}
+            {t('versionLabel')} {APP_VERSION}
           </AppText>
         </View>
       </View>
@@ -34,77 +36,71 @@ export default function AboutScreen() {
       <DemoModeBanner />
 
       <Card style={styles.card}>
-        <AppText variant="subheading">Purpose</AppText>
+        <AppText variant="subheading">{t('purpose')}</AppText>
         <AppText variant="small" color={colors.textSecondary}>
-          PathoTrace is an AI-assisted bovine mastitis risk monitoring and cattle health management
-          application. It gives farmers, veterinarians, and cooperatives a mobile view of cattle
-          records, assessment history, alerts, and permitted follow-up notes.
+          {t('purposeBody')}
         </AppText>
       </Card>
 
       <View style={styles.section}>
-        <SectionHeader title="Risk estimates, not diagnoses" />
+        <SectionHeader title={t('riskEstimatesTitle')} />
         <AiDisclaimer />
         <Card style={styles.spacedCard}>
           <InfoPoint
             icon="analytics-outline"
-            title="Category-based presentation"
-            body="Risk categories are shown alongside the assessment record they came from. The app does not invent probabilities, accuracy figures, explanations, or contributing factors."
+            title={t('categoryPresentationTitle')}
+            body={t('categoryPresentationBody')}
           />
           <InfoPoint
             icon="medkit-outline"
-            title="Professional judgement"
-            body="A high-risk category is a prompt to review the animal and seek qualified veterinary advice. It is not a confirmed case of mastitis or any other condition."
+            title={t('professionalJudgementTitle')}
+            body={t('professionalJudgementBody')}
           />
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Prediction integration" />
+        <SectionHeader title={t('predictionIntegration')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            {IS_DEMO_MODE
-              ? 'This demonstration build is not connected to a live backend or ML inference service. New assessment requests record a sample category from the demonstration dataset and do not calculate a probability.'
-              : 'This build is configured to use a remote PathoTrace service. Assessment results are displayed exactly as returned by that service. Availability and model behaviour depend on the connected backend.'}
+            {t('predictionIntegrationBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="What the app does not do" />
+        <SectionHeader title={t('whatAppDoesNotDo')} />
         <Card style={styles.spacedCard}>
           <InfoPoint
             icon="close-circle-outline"
-            title="No invented health records"
-            body="Missing information is displayed as not recorded. The app does not fill gaps with fictional checkups, treatments, or readings."
+            title={t('noInventedRecordsTitle')}
+            body={t('noInventedRecordsBody')}
           />
           <InfoPoint
             icon="cloud-offline-outline"
-            title="No offline assessments"
-            body="New assessment requests require connectivity unless a verified on-device inference implementation is added."
+            title={t('localAssessmentsTitle')}
+            body={t('localAssessmentsBody')}
           />
           <InfoPoint
-            icon="notifications-off-outline"
-            title="No push notifications"
-            body="Alerts are available inside the app. Push notification delivery is not enabled in this build."
+            icon="notifications-outline"
+            title={t('localRemindersTitle')}
+            body={t('localRemindersBody')}
           />
         </Card>
       </View>
 
       <View style={styles.section}>
-        <SectionHeader title="Offline behaviour" />
+        <SectionHeader title={t('offlineBehaviour')} />
         <Card>
           <AppText variant="small" color={colors.textSecondary}>
-            Previously synchronized records are cached locally and shown with a stale-data notice.
-            The app shows an offline indicator when connectivity is unavailable and retries queued
-            veterinary observations when the connection returns.
+            {t('offlineBehaviourBody')}
           </AppText>
         </Card>
       </View>
 
       <View style={styles.footer}>
         <AppText variant="caption" color={colors.textMuted} center>
-          Built with React Native, Expo, and TypeScript.
+          {t('builtWith')}
         </AppText>
         <AppText variant="caption" color={colors.textMuted} center>
           PathoTrace Mobile · {APP_VERSION}

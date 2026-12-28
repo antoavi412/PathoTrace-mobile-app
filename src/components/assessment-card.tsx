@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { Assessment } from '@/types';
 import { formatDateTime } from '@/utils/format';
 import { AppText } from './ui/app-text';
@@ -14,10 +15,19 @@ export function AssessmentCard({
   assessment: Assessment;
   onPress?: () => void;
 }) {
+  const { t } = useLanguage();
+  const riskLabel =
+    assessment.category === 'high'
+      ? t('riskHighLabel')
+      : assessment.category === 'medium'
+        ? t('riskMediumLabel')
+        : assessment.category === 'low'
+          ? t('riskLowLabel')
+          : t('riskUnknownLabel');
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`Assessment for ${assessment.cowTagId}, ${assessment.category} risk`}
+      accessibilityLabel={`${t('assessmentsTitle')} · ${assessment.cowTagId}, ${riskLabel}`}
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => [styles.container, pressed && onPress && styles.pressed]}>
@@ -35,12 +45,12 @@ export function AssessmentCard({
       </View>
       <View style={styles.bottomRow}>
         <AppText variant="caption" color={assessment.isDemonstration ? colors.warning : colors.textMuted}>
-          {assessment.isDemonstration ? 'Demonstration sample' : 'Recorded assessment'}
+          {assessment.isDemonstration ? t('demonstrationSample') : t('recordedAssessment')}
         </AppText>
         {onPress ? (
           <View style={styles.link}>
             <AppText variant="smallStrong" color={colors.primary}>
-              View result
+              {t('viewResult')}
             </AppText>
             <Ionicons name="chevron-forward" size={15} color={colors.primary} />
           </View>

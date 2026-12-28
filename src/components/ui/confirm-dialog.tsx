@@ -1,6 +1,7 @@
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { AppText } from './app-text';
 import { Button } from './button';
 
@@ -8,8 +9,8 @@ export function ConfirmDialog({
   visible,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   destructive = false,
   loading = false,
   onConfirm,
@@ -25,25 +26,38 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useLanguage();
+  const resolvedConfirmLabel = confirmLabel ?? t('confirm');
+  const resolvedCancelLabel = cancelLabel ?? t('cancel');
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onCancel}
+      statusBarTranslucent
+      navigationBarTranslucent>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} accessibilityLabel="Close dialog" />
-        <View style={styles.dialog}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onCancel}
+          accessibilityLabel={t('closeLabel')}
+        />
+        <View accessibilityViewIsModal style={styles.dialog}>
           <AppText variant="subheading">{title}</AppText>
           <AppText variant="small" color={colors.textSecondary}>
             {message}
           </AppText>
           <View style={styles.actions}>
             <Button
-              label={cancelLabel}
+              label={resolvedCancelLabel}
               variant="secondary"
               onPress={onCancel}
               disabled={loading}
               style={styles.action}
             />
             <Button
-              label={confirmLabel}
+              label={resolvedConfirmLabel}
               variant={destructive ? 'danger' : 'primary'}
               onPress={onConfirm}
               loading={loading}

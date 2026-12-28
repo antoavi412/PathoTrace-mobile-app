@@ -8,8 +8,10 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { AppText } from './app-text';
 
 export function EntryModal({
@@ -25,13 +27,32 @@ export function EntryModal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
+  const { t } = useLanguage();
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+      navigationBarTranslucent>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.backdrop}>
-        <Pressable style={styles.scrim} onPress={onClose} />
-        <View style={styles.sheet}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('closeSheet')}
+          style={styles.scrim}
+          onPress={onClose}
+        />
+        <View
+          accessibilityViewIsModal
+          style={[
+            styles.sheet,
+            { paddingBottom: Math.max(spacing.xxl, insets.bottom + spacing.lg) },
+          ]}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <View style={styles.titleWrap}>
@@ -44,7 +65,7 @@ export function EntryModal({
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={t('close')}
               onPress={onClose}
               hitSlop={8}
               style={({ pressed }) => [styles.closeBtn, pressed && styles.pressed]}>
@@ -54,6 +75,7 @@ export function EntryModal({
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
             contentContainerStyle={styles.body}>
             {children}
           </ScrollView>
@@ -73,13 +95,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.overlay,
   },
   sheet: {
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xl,
     borderTopRightRadius: radius.xl,
-    maxHeight: '88%',
+    maxHeight: '90%',
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
-    paddingBottom: spacing.xxl,
     borderTopWidth: 1,
     borderColor: colors.border,
   },
@@ -105,9 +129,9 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',

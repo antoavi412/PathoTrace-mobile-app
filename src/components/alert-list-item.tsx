@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing, riskTone } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { HealthAlert } from '@/types';
+import { localizeFarmAlert } from '@/utils/farm-events';
 import { relativeTime } from '@/utils/format';
 import { AppText } from './ui/app-text';
 
@@ -14,6 +16,8 @@ export function AlertListItem({
   onPress?: () => void;
 }) {
   const tone = riskTone[alert.category];
+  const { t, language } = useLanguage();
+  const { title, message } = localizeFarmAlert(alert, t);
   const icon =
     alert.severity === 'high'
       ? 'alert-circle'
@@ -24,7 +28,9 @@ export function AlertListItem({
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={`${alert.title}, ${alert.cowTagId}, ${alert.read ? 'read' : 'unread'}`}
+      accessibilityLabel={`${title}, ${alert.cowTagId}, ${
+        alert.read ? t('readLabel') : t('unread')
+      }`}
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => [
@@ -38,12 +44,12 @@ export function AlertListItem({
       <View style={styles.content}>
         <View style={styles.titleRow}>
           <AppText variant={alert.read ? 'bodyStrong' : 'bodyStrong'} style={styles.title}>
-            {alert.title}
+            {title}
           </AppText>
           {!alert.read ? <View style={styles.unreadDot} /> : null}
         </View>
         <AppText variant="small" color={colors.textSecondary} numberOfLines={2}>
-          {alert.message}
+          {message}
         </AppText>
         <View style={styles.meta}>
           <AppText variant="caption" color={colors.textMuted}>
@@ -51,7 +57,7 @@ export function AlertListItem({
             {alert.cowName ? ` · ${alert.cowName}` : ''}
           </AppText>
           <AppText variant="caption" color={colors.textMuted}>
-            {relativeTime(alert.createdAt)}
+            {relativeTime(alert.createdAt, undefined, language)}
           </AppText>
         </View>
       </View>

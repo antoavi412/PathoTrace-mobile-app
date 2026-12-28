@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { colors, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { AppText } from './app-text';
 
 export function AppHeader({
@@ -18,12 +19,13 @@ export function AppHeader({
   right?: React.ReactNode;
   onBack?: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.container}>
       {showBack ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Go back"
+          accessibilityLabel={t('goBack')}
           onPress={onBack ?? (() => router.back())}
           hitSlop={10}
           style={({ pressed }) => [styles.back, pressed && styles.pressed]}>

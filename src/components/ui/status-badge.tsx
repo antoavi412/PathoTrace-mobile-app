@@ -1,6 +1,7 @@
 import { View, StyleSheet } from 'react-native';
 
 import { radius, spacing, riskTone } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { CowRiskStatus } from '@/types';
 import { AppText } from './app-text';
 
@@ -14,6 +15,15 @@ export function StatusBadge({
   size?: 'sm' | 'md';
 }) {
   const tone = riskTone[status];
+  const { t } = useLanguage();
+  const riskLabel =
+    status === 'high'
+      ? t('riskHighLabel')
+      : status === 'medium'
+        ? t('riskMediumLabel')
+        : status === 'low'
+          ? t('riskLowLabel')
+          : t('riskUnknownLabel');
   return (
     <View
       style={[
@@ -25,7 +35,7 @@ export function StatusBadge({
       <AppText
         variant={size === 'sm' ? 'tiny' : 'caption'}
         style={{ color: tone.color, fontWeight: '700' }}>
-        {label ?? tone.label}
+        {label ?? riskLabel}
       </AppText>
     </View>
   );

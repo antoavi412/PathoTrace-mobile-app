@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/ui/app-header';
 import { AppLogo } from '@/components/ui/app-logo';
@@ -14,13 +14,11 @@ import { TextField } from '@/components/ui/text-field';
 import type { AppLanguage } from '@/constants/i18n';
 import { colors, radius, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
-import { useFarmData } from '@/features/farm/farm-context';
 import { useLanguage } from '@/features/language/language-context';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { registerFarmer } = useAuth();
-  const { updateFarmerMeta } = useFarmData();
   const { language, setLanguage, t } = useLanguage();
 
   const [name, setName] = useState('');
@@ -34,29 +32,25 @@ export default function RegisterScreen() {
   async function handleRegister() {
     setError(null);
     if (name.trim().length < 2) {
-      setError('Please enter your full name.');
+      setError(t('fullNameRequired'));
       return;
     }
     if (phone.replace(/\D/g, '').length < 10) {
-      setError('Please enter a valid 10-digit phone number.');
+      setError(t('phoneInvalid'));
       return;
     }
     if (village.trim().length < 2) {
-      setError('Please enter your village or town.');
+      setError(t('villageRequired'));
       return;
     }
     if (password.length < 4) {
-      setError('Password must be at least 4 characters.');
+      setError(t('passwordMinLength'));
       return;
     }
 
     setSubmitting(true);
     try {
       await setLanguage(selectedLang);
-      updateFarmerMeta({
-        farmerPhone: phone.trim(),
-        farmerVillage: village.trim(),
-      });
       await registerFarmer({
         name: name.trim(),
         phone: phone.trim(),
@@ -66,7 +60,7 @@ export default function RegisterScreen() {
       });
       router.replace('/home');
     } catch {
-      setError('Could not create local account. Please try again.');
+      setError(t('registerError'));
     } finally {
       setSubmitting(false);
     }
@@ -81,9 +75,7 @@ export default function RegisterScreen() {
         right={<LanguageToggle compact />}
       />
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.body}>
+      <View style={styles.body}>
         <View style={styles.logoRow}>
           <AppLogo size={52} />
           <View style={styles.logoText}>
@@ -155,7 +147,7 @@ export default function RegisterScreen() {
             label={t('password')}
             value={password}
             onChangeText={setPassword}
-            placeholder="Create a PIN or password"
+            placeholder={t('passwordPlaceholderRegister')}
             icon="lock-closed-outline"
             secure
             required
@@ -181,7 +173,7 @@ export default function RegisterScreen() {
             </AppText>
           </Pressable>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

@@ -11,6 +11,7 @@ export function QuickAction({
   onPress,
   tone = colors.primary,
   soft = colors.accentSoft,
+  compact = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -18,24 +19,31 @@ export function QuickAction({
   onPress: () => void;
   tone?: string;
   soft?: string;
+  compact?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
-      style={({ pressed }) => [styles.container, pressed && styles.pressed]}>
-      <View style={[styles.icon, { backgroundColor: soft }]}>
+      style={({ pressed }) => [
+        styles.container,
+        compact && styles.compactContainer,
+        pressed && styles.pressed,
+      ]}>
+      <View style={[styles.icon, compact && styles.compactIcon, { backgroundColor: soft }]}>
         <Ionicons name={icon} size={20} color={tone} />
       </View>
-      <AppText variant="smallStrong" numberOfLines={1}>
-        {title}
-      </AppText>
-      {subtitle ? (
-        <AppText variant="caption" color={colors.textSecondary} numberOfLines={2}>
-          {subtitle}
+      <View style={[styles.text, compact && styles.compactText]}>
+        <AppText variant="smallStrong" numberOfLines={2}>
+          {title}
         </AppText>
-      ) : null}
+        {subtitle ? (
+          <AppText variant="caption" color={colors.textSecondary} numberOfLines={2}>
+            {subtitle}
+          </AppText>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -45,11 +53,19 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 140,
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     padding: spacing.md,
     gap: spacing.xs,
+  },
+  compactContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minWidth: 120,
+    minHeight: 56,
+    paddingVertical: spacing.sm,
   },
   icon: {
     width: 38,
@@ -58,6 +74,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.xs,
+  },
+  compactIcon: {
+    marginBottom: 0,
+  },
+  text: {
+    gap: 2,
+  },
+  compactText: {
+    flex: 1,
   },
   pressed: {
     opacity: 0.75,

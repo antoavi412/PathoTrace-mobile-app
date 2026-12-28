@@ -1,10 +1,103 @@
-import type { FarmAnimal, FarmReminder, FarmState, GovtAlertItem, MilkEntry, VetHospital } from '@/types/farm';
+import type { AppLanguage } from '@/constants/i18n';
+import type {
+  FarmAnimal,
+  FarmReminder,
+  FarmState,
+  GovtAlertItem,
+  MilkEntry,
+  VetHospital,
+} from '@/types/farm';
+
+export const GESTATION_DAYS = 283;
+export const DRY_OFF_DAYS_BEFORE_CALVING = 60;
+export const PREGNANCY_CHECK_DAYS = 60;
 
 export function toDateKey(date: Date): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
+}
+
+/** Parses a YYYY-MM-DD key at local noon, avoiding UTC off-by-one issues. */
+export function parseDateKey(dateKey: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+export function isValidDateKey(value: string): boolean {
+  return parseDateKey(value) !== null;
+}
+
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const date = parseDateKey(dateKey) ?? new Date();
+  date.setDate(date.getDate() + days);
+  return toDateKey(date);
+}
+
+export function daysBetweenDateKeys(fromKey: string, toKey: string): number {
+  const from = parseDateKey(fromKey);
+  const to = parseDateKey(toKey);
+  if (!from || !to) return 0;
+  return Math.round((to.getTime() - from.getTime()) / 86400000);
+}
+
+export function expectedCalvingFromAi(aiDate: string): string | undefined {
+  if (!isValidDateKey(aiDate)) return undefined;
+  return addDaysToDateKey(aiDate, GESTATION_DAYS);
+}
+
+export function dryOffDateFromCalving(expectedCalvingDate: string): string | undefined {
+  if (!isValidDateKey(expectedCalvingDate)) return undefined;
+  return addDaysToDateKey(expectedCalvingDate, -DRY_OFF_DAYS_BEFORE_CALVING);
+}
+
+export type DueTiming = 'overdue' | 'today' | 'soon' | 'upcoming';
+
+export function getDueTiming(dateKey: string, todayKey: string = offsetDateKey(0)): {
+  timing: DueTiming;
+  days: number;
+} {
+  const days = daysBetweenDateKeys(todayKey, dateKey);
+  if (days < 0) return { timing: 'overdue', days };
+  if (days === 0) return { timing: 'today', days };
+  if (days <= 3) return { timing: 'soon', days };
+  return { timing: 'upcoming', days };
+}
+
+export function currentMonthKey(): string {
+  return offsetDateKey(0).slice(0, 7);
+}
+
+export function monthKeyOf(dateKey: string): string {
+  return dateKey.slice(0, 7);
+}
+
+export function shiftMonthKey(monthKey: string, delta: number): string {
+  const [yearText, monthText] = monthKey.split('-');
+  const base = new Date(Number(yearText) || 2026, (Number(monthText) || 1) - 1 + delta, 1);
+  return toDateKey(base).slice(0, 7);
+}
+
+export function formatMonthLabel(monthKey: string, language: AppLanguage = 'en'): string {
+  const [yearText, monthText] = monthKey.split('-');
+  const date = new Date(Number(yearText) || 2026, (Number(monthText) || 1) - 1, 1);
+  return date.toLocaleDateString(language === 'ta' ? 'ta-IN' : 'en-IN', {
+    month: 'long',
+    year: 'numeric',
+  });
 }
 
 export function offsetDateKey(daysFromToday: number): string {
@@ -287,11 +380,39 @@ export const INITIAL_VET_HOSPITALS: VetHospital[] = [
   },
 ];
 
+export function createEmptyFarmState(
+  meta: { farmerVillage?: string; farmerPhone?: string } = {}
+): FarmState {
+  return {
+    farmerVillage: meta.farmerVillage?.trim() || 'Tamil Nadu',
+    farmerPhone: meta.farmerPhone?.trim() || '',
+    govtAlertsEnabled: true,
+    notificationsEnabled: false,
+    isSampleData: false,
+    onboardingComplete: true,
+    animals: [],
+    milkEntries: [],
+    payments: [],
+    vaccinations: [],
+    healthLogs: [],
+    breeding: [],
+    feeds: [],
+    trades: [],
+    govtAlerts: INITIAL_GOVT_ALERTS,
+    vetHospitals: INITIAL_VET_HOSPITALS,
+    reminders: [],
+    assessments: [],
+  };
+}
+
 export function createInitialFarmState(): FarmState {
   return {
     farmerVillage: 'Modakkurichi, Erode',
     farmerPhone: '+91 98422 51024',
     govtAlertsEnabled: true,
+    notificationsEnabled: false,
+    isSampleData: true,
+    onboardingComplete: true,
     animals: INITIAL_ANIMALS,
     milkEntries: seedMilkEntries(),
     payments: [
@@ -442,6 +563,7 @@ export function createInitialFarmState(): FarmState {
     ],
     govtAlerts: INITIAL_GOVT_ALERTS,
     vetHospitals: INITIAL_VET_HOSPITALS,
+    assessments: [],
     reminders: [
       {
         id: 'rem-1',
@@ -457,6 +579,40 @@ export function createInitialFarmState(): FarmState {
         category: 'payout',
       },
     ],
+  };
+}
+
+export function normalizeFarmState(value: unknown): FarmState | null {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Partial<FarmState>;
+  if (!Array.isArray(raw.animals)) return null;
+  const initial = createInitialFarmState();
+
+  return {
+    farmerVillage:
+      typeof raw.farmerVillage === 'string' ? raw.farmerVillage : initial.farmerVillage,
+    farmerPhone: typeof raw.farmerPhone === 'string' ? raw.farmerPhone : initial.farmerPhone,
+    govtAlertsEnabled:
+      typeof raw.govtAlertsEnabled === 'boolean'
+        ? raw.govtAlertsEnabled
+        : initial.govtAlertsEnabled,
+    notificationsEnabled:
+      typeof raw.notificationsEnabled === 'boolean' ? raw.notificationsEnabled : false,
+    isSampleData: typeof raw.isSampleData === 'boolean' ? raw.isSampleData : false,
+    onboardingComplete:
+      typeof raw.onboardingComplete === 'boolean' ? raw.onboardingComplete : true,
+    animals: raw.animals,
+    milkEntries: Array.isArray(raw.milkEntries) ? raw.milkEntries : [],
+    payments: Array.isArray(raw.payments) ? raw.payments : [],
+    vaccinations: Array.isArray(raw.vaccinations) ? raw.vaccinations : [],
+    healthLogs: Array.isArray(raw.healthLogs) ? raw.healthLogs : [],
+    breeding: Array.isArray(raw.breeding) ? raw.breeding : [],
+    feeds: Array.isArray(raw.feeds) ? raw.feeds : [],
+    trades: Array.isArray(raw.trades) ? raw.trades : [],
+    govtAlerts: Array.isArray(raw.govtAlerts) ? raw.govtAlerts : [],
+    vetHospitals: Array.isArray(raw.vetHospitals) ? raw.vetHospitals : [],
+    reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
+    assessments: Array.isArray(raw.assessments) ? raw.assessments : [],
   };
 }
 
@@ -476,7 +632,8 @@ export function collectCalendarEvents(state: FarmState): FarmReminder[] {
   }
 
   for (const b of state.breeding) {
-    if (b.expectedCalvingDate) {
+    if (b.calvingDate) continue;
+    if (b.expectedCalvingDate && b.pregnancyCheck !== 'negative') {
       events.push({
         id: `evt-calv-${b.id}`,
         date: b.expectedCalvingDate,
@@ -484,13 +641,24 @@ export function collectCalendarEvents(state: FarmState): FarmReminder[] {
         category: 'breeding',
         animalTag: tagMap.get(b.animalId),
       });
+      if (b.pregnancyCheck === 'positive') {
+        const dryOff = dryOffDateFromCalving(b.expectedCalvingDate);
+        if (dryOff) {
+          events.push({
+            id: `evt-dry-${b.id}`,
+            date: dryOff,
+            title: 'Dry-off period begins',
+            category: 'breeding',
+            animalTag: tagMap.get(b.animalId),
+            notes: 'Stop milking 60 days before calving',
+          });
+        }
+      }
     }
     if (b.inseminationDate && b.pregnancyCheck === 'pending') {
-      const checkDate = new Date(b.inseminationDate);
-      checkDate.setDate(checkDate.getDate() + 60);
       events.push({
         id: `evt-pd-${b.id}`,
-        date: toDateKey(checkDate),
+        date: addDaysToDateKey(b.inseminationDate, PREGNANCY_CHECK_DAYS),
         title: 'Pregnancy check due',
         category: 'breeding',
         animalTag: tagMap.get(b.animalId),
@@ -511,4 +679,34 @@ export function collectCalendarEvents(state: FarmState): FarmReminder[] {
   }
 
   return events.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export interface DueEventsSummary {
+  overdue: FarmReminder[];
+  dueSoon: FarmReminder[];
+}
+
+/**
+ * Returns overdue events (within the recent window) and events due within
+ * `lookaheadDays`, used for in-app badges and the Home due-soon card.
+ */
+export function collectDueEvents(
+  state: FarmState,
+  todayKey: string = offsetDateKey(0),
+  lookaheadDays = 7,
+  overdueWindowDays = 30
+): DueEventsSummary {
+  const events = collectCalendarEvents(state);
+  const overdueFloor = addDaysToDateKey(todayKey, -overdueWindowDays);
+  const dueCeiling = addDaysToDateKey(todayKey, lookaheadDays);
+  const overdue: FarmReminder[] = [];
+  const dueSoon: FarmReminder[] = [];
+  for (const evt of events) {
+    if (evt.date < todayKey) {
+      if (evt.date >= overdueFloor && evt.category !== 'camp') overdue.push(evt);
+    } else if (evt.date <= dueCeiling) {
+      dueSoon.push(evt);
+    }
+  }
+  return { overdue, dueSoon };
 }

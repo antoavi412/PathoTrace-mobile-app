@@ -2,27 +2,29 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { colors, radius, spacing, typography } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 
 export function SearchBar({
   value,
   onChangeText,
-  placeholder = 'Search',
-  accessibilityLabel = 'Search',
+  placeholder,
+  accessibilityLabel,
 }: {
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
   accessibilityLabel?: string;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.container}>
       <Ionicons name="search-outline" size={18} color={colors.textMuted} />
       <TextInput
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('searchLabel')}
         placeholderTextColor={colors.textMuted}
-        accessibilityLabel={accessibilityLabel}
+        accessibilityLabel={accessibilityLabel ?? t('searchLabel')}
         autoCorrect={false}
         style={styles.input}
         returnKeyType="search"
@@ -30,7 +32,7 @@ export function SearchBar({
       {value ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Clear search"
+          accessibilityLabel={t('clearSearch')}
           hitSlop={8}
           onPress={() => onChangeText('')}>
           <Ionicons name="close-circle" size={18} color={colors.textMuted} />

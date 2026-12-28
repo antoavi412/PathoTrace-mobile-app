@@ -1,19 +1,29 @@
 import { StyleSheet, View } from 'react-native';
 
 import { colors, riskTone, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import type { CowRiskStatus } from '@/types';
 import { AppText } from './app-text';
 
 export function RiskGauge({
   status,
   size = 172,
-  caption = 'Risk category',
+  caption,
 }: {
   status: CowRiskStatus;
   size?: number;
   caption?: string;
 }) {
   const tone = riskTone[status];
+  const { t } = useLanguage();
+  const shortLabel =
+    status === 'high'
+      ? t('riskHighShort')
+      : status === 'medium'
+        ? t('riskMediumShort')
+        : status === 'low'
+          ? t('riskLowShort')
+          : t('riskUnknownShort');
   return (
     <View style={styles.container}>
       <View
@@ -29,14 +39,14 @@ export function RiskGauge({
         ]}>
         <View style={[styles.inner, { width: size * 0.72, height: size * 0.72, borderRadius: size }]}>
           <AppText variant="caption" color={colors.textSecondary}>
-            {caption}
+            {caption ?? t('riskCaption')}
           </AppText>
           <AppText style={{ color: tone.color, fontSize: size * 0.14, fontWeight: '700' }}>
-            {tone.label.replace(' risk', '')}
+            {shortLabel}
           </AppText>
           <View style={[styles.dot, { backgroundColor: tone.soft }]}>
             <AppText variant="tiny" style={{ color: tone.color }}>
-              {status === 'unknown' ? 'NO RESULT' : `${status.toUpperCase()} RISK`}
+              {status === 'unknown' ? t('riskNoResult') : `${shortLabel.toUpperCase()} ${t('riskSuffix')}`}
             </AppText>
           </View>
         </View>

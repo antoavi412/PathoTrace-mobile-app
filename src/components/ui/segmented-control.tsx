@@ -29,6 +29,7 @@ export function SegmentedControl<T extends string>({
             ]}>
             <AppText
               variant="smallStrong"
+              numberOfLines={1}
               style={{ color: selected ? colors.textInverse : colors.textSecondary }}>
               {option.label}
             </AppText>
@@ -49,6 +50,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
+    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: spacing.sm,

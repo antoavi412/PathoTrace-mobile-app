@@ -8,10 +8,12 @@ import { AppText } from '@/components/ui/app-text';
 import { APP_VERSION, IS_DEMO_MODE } from '@/constants/config';
 import { colors, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
+import { useLanguage } from '@/features/language/language-context';
 
 export default function SplashRoute() {
   const router = useRouter();
-  const { status } = useAuth();
+  const { status, user } = useAuth();
+  const { t } = useLanguage();
   const [minimumElapsed, setMinimumElapsed] = useState(false);
   const [opacity] = useState(() => new Animated.Value(0));
   const [translateY] = useState(() => new Animated.Value(16));
@@ -36,8 +38,10 @@ export default function SplashRoute() {
 
   useEffect(() => {
     if (!minimumElapsed || status === 'loading') return;
-    router.replace(status === 'authenticated' ? '/home' : '/login');
-  }, [minimumElapsed, status, router]);
+    router.replace(
+      status === 'authenticated' ? (user?.role === 'veterinarian' ? '/vet' : '/home') : '/login'
+    );
+  }, [minimumElapsed, status, user?.role, router]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -49,13 +53,13 @@ export default function SplashRoute() {
             PathoTrace
           </AppText>
           <AppText variant="body" color="#CFE3D6" center>
-            Smarter Cattle Health.{'\n'}Earlier Detection.
+            {t('splashTagline')}
           </AppText>
         </View>
       </Animated.View>
       <View style={styles.footer}>
         <AppText variant="caption" color="#A9C6B5" center>
-          {IS_DEMO_MODE ? 'Demonstration build' : 'Connected build'} · v{APP_VERSION}
+          {IS_DEMO_MODE ? t('demoBuildTitle') : t('connectedBuild')} · v{APP_VERSION}
         </AppText>
       </View>
     </SafeAreaView>

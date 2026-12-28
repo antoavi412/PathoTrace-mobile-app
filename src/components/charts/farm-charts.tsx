@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/ui/app-text';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { formatRupee } from '@/services/farm-data';
 
 export interface MilkBarPoint {
@@ -136,6 +137,7 @@ export interface QualityPoint {
 }
 
 export function QualityDualChart({ data }: { data: QualityPoint[] }) {
+  const { t } = useLanguage();
   const latest = data[data.length - 1];
   const minVal = 3.5;
   const maxVal = 10;
@@ -144,7 +146,7 @@ export function QualityDualChart({ data }: { data: QualityPoint[] }) {
   if (data.length === 0) {
     return (
       <AppText variant="small" color={colors.textSecondary} center>
-        No milk quality readings yet.
+        {t('noQualityReadings')}
       </AppText>
     );
   }
@@ -156,18 +158,18 @@ export function QualityDualChart({ data }: { data: QualityPoint[] }) {
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
             <AppText variant="caption" color={colors.textSecondary}>
-              SNF {latest ? `${latest.snf.toFixed(1)}%` : ''}
+              {t('snf')} {latest ? `${latest.snf.toFixed(1)}%` : ''}
             </AppText>
           </View>
           <View style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: colors.medium }]} />
             <AppText variant="caption" color={colors.textSecondary}>
-              Fat {latest ? `${latest.fat.toFixed(1)}%` : ''}
+              {t('fat')} {latest ? `${latest.fat.toFixed(1)}%` : ''}
             </AppText>
           </View>
         </View>
         <AppText variant="caption" color={colors.textMuted}>
-          Range {minVal}–{maxVal}%
+          {t('rangeLabel')} {minVal}–{maxVal}%
         </AppText>
       </View>
 
@@ -210,9 +212,9 @@ export function CashFlowCompareChart({
   income,
   feedCost,
   vetCost,
-  incomeLabel = 'Milk income',
-  expenseLabel = 'Feed + vet',
-  netLabel = 'Net profit',
+  incomeLabel,
+  expenseLabel,
+  netLabel,
 }: {
   income: number;
   feedCost: number;
@@ -221,6 +223,10 @@ export function CashFlowCompareChart({
   expenseLabel?: string;
   netLabel?: string;
 }) {
+  const { t } = useLanguage();
+  const resolvedIncomeLabel = incomeLabel ?? t('milkIncomeShort');
+  const resolvedExpenseLabel = expenseLabel ?? t('feedVetExpense');
+  const resolvedNetLabel = netLabel ?? t('netProfit');
   const expenses = feedCost + vetCost;
   const maxVal = Math.max(1, income, expenses);
   const net = income - expenses;
@@ -229,7 +235,7 @@ export function CashFlowCompareChart({
     <View style={styles.cashRoot}>
       <View style={styles.cashRow}>
         <View style={styles.cashHeader}>
-          <AppText variant="smallStrong">{incomeLabel}</AppText>
+          <AppText variant="smallStrong">{resolvedIncomeLabel}</AppText>
           <AppText variant="smallStrong" color={colors.primary}>
             {formatRupee(income)}
           </AppText>
@@ -246,7 +252,7 @@ export function CashFlowCompareChart({
 
       <View style={styles.cashRow}>
         <View style={styles.cashHeader}>
-          <AppText variant="smallStrong">{expenseLabel}</AppText>
+          <AppText variant="smallStrong">{resolvedExpenseLabel}</AppText>
           <AppText variant="smallStrong" color={colors.warning}>
             {formatRupee(expenses)}
           </AppText>
@@ -263,7 +269,7 @@ export function CashFlowCompareChart({
 
       <View style={styles.netRow}>
         <AppText variant="small" color={colors.textSecondary}>
-          {netLabel}
+          {resolvedNetLabel}
         </AppText>
         <AppText variant="subheading" color={net >= 0 ? colors.success : colors.danger}>
           {net >= 0 ? '+' : ''}

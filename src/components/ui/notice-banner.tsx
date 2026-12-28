@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { AI_DISCLAIMER, DEMO_NOTICE, IS_DEMO_MODE } from '@/constants/config';
+import { IS_DEMO_MODE } from '@/constants/config';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { formatDateTime } from '@/utils/format';
 import { AppText } from './app-text';
 
@@ -59,18 +60,26 @@ export function NoticeBanner({
 }
 
 export function DemoModeBanner({ compact = false }: { compact?: boolean }) {
+  const { t } = useLanguage();
   if (!IS_DEMO_MODE) return null;
   return (
     <NoticeBanner
-      title={compact ? undefined : 'Demonstration build'}
-      message={compact ? 'Sample data — no live backend connected.' : DEMO_NOTICE}
+      title={compact ? undefined : t('demoBuildTitle')}
+      message={compact ? t('demoBuildCompact') : t('demoBuildNotice')}
       tone="warning"
     />
   );
 }
 
 export function AiDisclaimer() {
-  return <NoticeBanner title="Risk estimate, not a diagnosis" message={AI_DISCLAIMER} tone="info" />;
+  const { t } = useLanguage();
+  return (
+    <NoticeBanner
+      title={t('aiDisclaimerTitle')}
+      message={t('aiDisclaimerText')}
+      tone="info"
+    />
+  );
 }
 
 export function StaleDataNotice({
@@ -80,9 +89,10 @@ export function StaleDataNotice({
   fetchedAt: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { t } = useLanguage();
   return (
     <NoticeBanner
-      message={`Showing saved data from ${formatDateTime(fetchedAt)}. Reconnect to refresh.`}
+      message={`${t('staleDataPrefix')} ${formatDateTime(fetchedAt)}. ${t('staleDataSuffix')}`}
       tone="neutral"
       icon="cloud-offline-outline"
       style={style}

@@ -5,13 +5,15 @@ import { useLanguage } from '@/features/language/language-context';
 import { AppText } from './app-text';
 
 export function LanguageToggle({ compact = false }: { compact?: boolean }) {
-  const { language, setLanguage } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
 
   return (
     <View style={[styles.wrap, compact && styles.compact]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Switch language to English"
+        accessibilityLabel={t('switchLanguageToEnglish')}
+        accessibilityState={{ selected: language === 'en' }}
+        hitSlop={6}
         onPress={() => void setLanguage('en')}
         style={[styles.pill, language === 'en' && styles.active]}>
         <AppText
@@ -23,7 +25,9 @@ export function LanguageToggle({ compact = false }: { compact?: boolean }) {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Switch language to Tamil"
+        accessibilityLabel={t('switchLanguageToTamil')}
+        accessibilityState={{ selected: language === 'ta' }}
+        hitSlop={6}
         onPress={() => void setLanguage('ta')}
         style={[styles.pill, language === 'ta' && styles.active]}>
         <AppText
@@ -51,11 +55,12 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   pill: {
+    minHeight: 30,
+    justifyContent: 'center',
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingVertical: 6,
     borderRadius: radius.pill,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   active: {
     backgroundColor: colors.primary,

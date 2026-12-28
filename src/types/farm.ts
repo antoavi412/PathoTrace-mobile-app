@@ -1,4 +1,5 @@
 import type { AppLanguage } from '@/constants/i18n';
+import type { Assessment } from './index';
 
 export type AnimalSpecies = 'cow' | 'buffalo';
 export type AnimalSex = 'female' | 'male';
@@ -25,6 +26,7 @@ export interface FarmAnimal {
   calvingCount: number;
   status: AnimalStatus;
   notes?: string;
+  photoUri?: string;
   createdAt: string;
 }
 
@@ -68,6 +70,7 @@ export interface HealthLogEntry {
   injectionDate?: string; // YYYY-MM-DD
   vetFee: number;
   behaviorChange?: string;
+  photoUri?: string;
 }
 
 export interface BreedingEntry {
@@ -141,6 +144,9 @@ export interface FarmState {
   farmerVillage: string;
   farmerPhone: string;
   govtAlertsEnabled: boolean;
+  notificationsEnabled: boolean;
+  isSampleData: boolean;
+  onboardingComplete: boolean;
   animals: FarmAnimal[];
   milkEntries: MilkEntry[];
   payments: PaymentEntry[];
@@ -152,4 +158,5 @@ export interface FarmState {
   govtAlerts: GovtAlertItem[];
   vetHospitals: VetHospital[];
   reminders: FarmReminder[];
+  assessments: Assessment[];
 }

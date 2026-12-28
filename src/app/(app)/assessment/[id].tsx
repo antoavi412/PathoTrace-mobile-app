@@ -19,6 +19,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { colors, spacing } from '@/constants/theme';
 import { useAssessment } from '@/features/assessments/use-assessments';
+import { useLanguage } from '@/features/language/language-context';
 import { formatDateTime, formatLiters, formatNumber, relativeTime } from '@/utils/format';
 
 export default function AssessmentDetailScreen() {
@@ -26,12 +27,13 @@ export default function AssessmentDetailScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const assessmentId = Array.isArray(params.id) ? params.id[0] : params.id;
   const query = useAssessment(assessmentId);
+  const { t, language } = useLanguage();
 
   if (query.isLoading) {
     return (
       <Screen>
-        <AppHeader title="Assessment result" showBack />
-        <LoadingState message="Loading assessment…" />
+        <AppHeader title={t('assessmentResultTitle')} showBack />
+        <LoadingState message={t('loadingAssessment')} />
       </Screen>
     );
   }
@@ -39,10 +41,10 @@ export default function AssessmentDetailScreen() {
   if (query.isError || !query.data) {
     return (
       <Screen>
-        <AppHeader title="Assessment result" showBack />
+        <AppHeader title={t('assessmentResultTitle')} showBack />
         <ErrorState
-          error={query.error ?? new Error('Assessment not found.')}
-          title="Unable to load this assessment"
+          error={query.error ?? new Error(t('assessmentNotFound'))}
+          title={t('unableToLoadAssessment')}
           onRetry={() => void query.refetch()}
         />
       </Screen>
@@ -54,7 +56,7 @@ export default function AssessmentDetailScreen() {
   return (
     <Screen scroll>
       <AppHeader
-        title="Assessment result"
+        title={t('assessmentResultTitle')}
         subtitle={`${assessment.cowTagId}${assessment.cowName ? ` · ${assessment.cowName}` : ''}`}
         showBack
       />
@@ -69,36 +71,36 @@ export default function AssessmentDetailScreen() {
         <View style={styles.resultHeader}>
           <StatusBadge status={assessment.category} />
           <AppText variant="caption" color={colors.textMuted}>
-            {relativeTime(assessment.createdAt)}
+            {relativeTime(assessment.createdAt, undefined, language)}
           </AppText>
         </View>
-        <RiskGauge status={assessment.category} caption="Recorded risk" />
+        <RiskGauge status={assessment.category} caption={t('recordedRisk')} />
         <AppText variant="small" color={colors.textSecondary} center>
-          Recorded {formatDateTime(assessment.createdAt)}
+          {t('recordedAtLabel')} {formatDateTime(assessment.createdAt)}
         </AppText>
         {assessment.probability !== undefined ? (
           <View style={styles.probability}>
             <AppText variant="caption" color={colors.textSecondary}>
-              Model probability value
+              {t('modelProbability')}
             </AppText>
             <AppText variant="subheading">
               {assessment.probability.toLocaleString('en-GB')}
             </AppText>
             <AppText variant="caption" color={colors.textMuted} center>
-              Displayed exactly as returned by the assessment service.
+              {t('probabilityReturnedNote')}
             </AppText>
           </View>
         ) : (
           <AppText variant="caption" color={colors.textMuted} center>
-            No probability value was returned with this record, so none is displayed.
+            {t('noProbabilityNote')}
           </AppText>
         )}
       </Card>
 
       {assessment.isDemonstration ? (
         <NoticeBanner
-          title="Demonstration result"
-          message="No machine-learning model was used to produce this record. The sample category comes from the demonstration dataset and is not a prediction."
+          title={t('sampleResultTitle')}
+          message={t('sampleResultMessage')}
           tone="warning"
           style={styles.notice}
         />
@@ -107,32 +109,35 @@ export default function AssessmentDetailScreen() {
       <AiDisclaimer />
 
       <View style={styles.section}>
-        <SectionHeader title="Recorded inputs" subtitle="Values submitted with this assessment" />
+        <SectionHeader title={t('recordedInputs')} subtitle={t('recordedInputsSubtitle')} />
         <Card>
-          <KeyValueRow label="Animal" value={`${assessment.cowTagId}${assessment.cowName ? ` · ${assessment.cowName}` : ''}`} />
-          <KeyValueRow label="Milk yield" value={formatLiters(assessment.input.milkYieldLiters)} />
+          <KeyValueRow label={t('animal')} value={`${assessment.cowTagId}${assessment.cowName ? ` · ${assessment.cowName}` : ''}`} />
+          <KeyValueRow label={t('milkYield')} value={formatLiters(assessment.input.milkYieldLiters)} />
           <KeyValueRow
-            label="Somatic cell count"
+            label={t('somaticCellCount')}
             value={`${formatNumber(assessment.input.somaticCellCount)} cells/mL`}
           />
           <KeyValueRow
-            label="Milk temperature"
+            label={t('milkTemperature')}
             value={`${assessment.input.milkTemperatureC} °C`}
           />
-          <KeyValueRow label="Days in milk" value={`${assessment.input.daysInMilk} days`} />
           <KeyValueRow
-            label="Lactation number"
+            label={t('daysInMilk')}
+            value={`${assessment.input.daysInMilk} ${t('daysLabel')}`}
+          />
+          <KeyValueRow
+            label={t('lactationNumber')}
             value={String(assessment.input.lactationNumber)}
           />
           {assessment.modelVersion ? (
-            <KeyValueRow label="Model version" value={assessment.modelVersion} />
+            <KeyValueRow label={t('modelVersion')} value={assessment.modelVersion} />
           ) : null}
         </Card>
       </View>
 
       {assessment.note ? (
         <View style={styles.section}>
-          <SectionHeader title="Record note" />
+          <SectionHeader title={t('recordNote')} />
           <Card>
             <AppText variant="small" color={colors.textSecondary}>
               {assessment.note}
@@ -143,7 +148,7 @@ export default function AssessmentDetailScreen() {
 
       <View style={styles.actions}>
         <Button
-          label="View cattle profile"
+          label={t('viewCattleProfile')}
           icon="paw-outline"
           variant="secondary"
           onPress={() =>
@@ -152,7 +157,7 @@ export default function AssessmentDetailScreen() {
           fullWidth
         />
         <Button
-          label="Request another assessment"
+          label={t('requestAnotherAssessment')}
           icon="pulse-outline"
           onPress={() =>
             router.push({ pathname: '/assessment/new', params: { cowId: assessment.cowId } })
@@ -162,8 +167,7 @@ export default function AssessmentDetailScreen() {
       </View>
 
       <AppText variant="caption" color={colors.textMuted} center style={styles.footnote}>
-        Contact a qualified veterinarian for clinical decisions. A risk category alone does not
-        confirm mastitis or any other condition.
+        {t('assessmentDetailFootnote')}
       </AppText>
     </Screen>
   );

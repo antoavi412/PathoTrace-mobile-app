@@ -2,17 +2,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { colors, radius, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { getErrorMessage } from '@/utils/errors';
 import { AppText } from './app-text';
 import { Button } from './button';
 import { Card } from './card';
 
-export function LoadingState({ message = 'Loading…' }: { message?: string }) {
+export function LoadingState({ message }: { message?: string }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.centered}>
       <ActivityIndicator size="large" color={colors.primary} />
       <AppText variant="small" color={colors.textSecondary} center>
-        {message}
+        {message ?? t('loadingGeneric')}
       </AppText>
     </View>
   );
@@ -21,25 +23,32 @@ export function LoadingState({ message = 'Loading…' }: { message?: string }) {
 export function ErrorState({
   error,
   onRetry,
-  title = 'Unable to load this information',
+  title,
 }: {
   error: unknown;
   onRetry?: () => void;
   title?: string;
 }) {
+  const { t } = useLanguage();
   return (
     <View style={styles.centered}>
       <View style={[styles.iconCircle, { backgroundColor: colors.dangerSoft }]}>
         <Ionicons name="alert-circle-outline" size={26} color={colors.danger} />
       </View>
       <AppText variant="subheading" center>
-        {title}
+        {title ?? t('unableToLoad')}
       </AppText>
       <AppText variant="small" color={colors.textSecondary} center>
         {getErrorMessage(error)}
       </AppText>
       {onRetry ? (
-        <Button label="Try again" variant="secondary" size="sm" icon="refresh" onPress={onRetry} />
+        <Button
+          label={t('tryAgain')}
+          variant="secondary"
+          size="sm"
+          icon="refresh"
+          onPress={onRetry}
+        />
       ) : null}
     </View>
   );

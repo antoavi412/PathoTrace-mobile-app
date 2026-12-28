@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors } from '@/constants/theme';
+import { colors, tabBarHeight } from '@/constants/theme';
 import { useLanguage } from '@/features/language/language-context';
 
 export default function TabsLayout() {
   const { t } = useLanguage();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -17,10 +19,11 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          paddingTop: 6,
-          height: 62,
+          paddingTop: 8,
+          paddingBottom: insets.bottom,
+          height: tabBarHeight + insets.bottom,
         },
-        tabBarItemStyle: { paddingVertical: 2 },
+        tabBarItemStyle: { paddingVertical: 0 },
         tabBarHideOnKeyboard: true,
       }}>
       <Tabs.Screen

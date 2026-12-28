@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppLogo } from '@/components/ui/app-logo';
 import { AppText } from '@/components/ui/app-text';
@@ -18,12 +18,12 @@ import { useLanguage } from '@/features/language/language-context';
 import { getErrorMessage } from '@/utils/errors';
 import { hasErrors, validateLoginForm, type FieldErrors } from '@/utils/validation';
 
-// Farmer-only demo access (Veterinarian / Doctor login intentionally hidden).
 const FARMER_DEMO = DEMO_ACCOUNTS.find((a) => a.role === 'farmer');
+const VET_DEMO = DEMO_ACCOUNTS.find((a) => a.role === 'veterinarian');
 
 export default function LoginScreen() {
   const router = useRouter();
-  const { status, login, sessionExpired } = useAuth();
+  const { status, user, login, sessionExpired } = useAuth();
   const { t } = useLanguage();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -33,13 +33,13 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (status === 'authenticated') {
-      router.replace('/home');
+      router.replace(user?.role === 'veterinarian' ? '/vet' : '/home');
     }
-  }, [status, router]);
+  }, [status, user?.role, router]);
 
   async function handleSubmit() {
     setServerError(null);
-    const validationErrors = validateLoginForm(identifier, password);
+    const validationErrors = validateLoginForm(identifier, password, t);
     setErrors(validationErrors);
     if (hasErrors(validationErrors)) return;
 
@@ -53,19 +53,17 @@ export default function LoginScreen() {
     }
   }
 
-  function fillFarmerDemo() {
-    if (!FARMER_DEMO) return;
-    setIdentifier(FARMER_DEMO.identifier);
-    setPassword(FARMER_DEMO.password);
+  function fillDemo(account: (typeof DEMO_ACCOUNTS)[number] | undefined) {
+    if (!account) return;
+    setIdentifier(account.identifier);
+    setPassword(account.password);
     setErrors({});
     setServerError(null);
   }
 
   return (
     <Screen scroll contentContainerStyle={styles.content}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.keyboard}>
+      <View style={styles.keyboard}>
         <View style={styles.topBar}>
           <View style={styles.offlinePill}>
             <View style={styles.offlineDot} />
@@ -88,8 +86,8 @@ export default function LoginScreen() {
 
         {sessionExpired ? (
           <NoticeBanner
-            title="Session expired"
-            message="Please sign in again to continue."
+            title={t('sessionExpiredTitle')}
+            message={t('sessionExpiredMessage')}
             tone="danger"
           />
         ) : null}
@@ -103,7 +101,7 @@ export default function LoginScreen() {
           </View>
 
           {serverError ? (
-            <NoticeBanner title="Sign-in failed" message={serverError} tone="danger" />
+            <NoticeBanner title={t('signInFailed')} message={serverError} tone="danger" />
           ) : null}
 
           <TextField
@@ -125,7 +123,7 @@ export default function LoginScreen() {
             label={t('password')}
             value={password}
             onChangeText={setPassword}
-            placeholder="Enter password"
+            placeholder={t('passwordPlaceholder')}
             icon="lock-closed-outline"
             secure
             error={errors.password}
@@ -174,15 +172,31 @@ export default function LoginScreen() {
         {IS_DEMO_MODE && FARMER_DEMO ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Fill farmer demo credentials"
-            onPress={fillFarmerDemo}
+            accessibilityLabel={t('fillFarmerDemoLabel')}
+            onPress={() => fillDemo(FARMER_DEMO)}
             style={({ pressed }) => [styles.demoRow, pressed && styles.pressed]}>
             <Ionicons name="leaf-outline" size={16} color={colors.primary} />
             <AppText variant="caption" color={colors.textSecondary} style={styles.demoText}>
               {t('demoFarmerHint')}: {FARMER_DEMO.identifier} ({FARMER_DEMO.password})
             </AppText>
             <AppText variant="caption" color={colors.primary} style={styles.useText}>
-              Use
+              {t('useLabel')}
+            </AppText>
+          </Pressable>
+        ) : null}
+
+        {IS_DEMO_MODE && VET_DEMO ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('fillVetDemoLabel')}
+            onPress={() => fillDemo(VET_DEMO)}
+            style={({ pressed }) => [styles.demoRow, pressed && styles.pressed]}>
+            <Ionicons name="medkit-outline" size={16} color={colors.primary} />
+            <AppText variant="caption" color={colors.textSecondary} style={styles.demoText}>
+              {t('demoVetHint')}: {VET_DEMO.identifier} ({VET_DEMO.password})
+            </AppText>
+            <AppText variant="caption" color={colors.primary} style={styles.useText}>
+              {t('useLabel')}
             </AppText>
           </Pressable>
         ) : null}
@@ -193,7 +207,7 @@ export default function LoginScreen() {
             {t('securityNote')}
           </AppText>
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Screen>
   );
 }

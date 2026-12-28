@@ -7,34 +7,44 @@ import { MilkYieldBarChart } from '@/components/charts/farm-charts';
 import { AppText } from '@/components/ui/app-text';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { DueBadge } from '@/components/ui/due-badge';
 import { EntryModal } from '@/components/ui/entry-modal';
+import { NoticeBanner } from '@/components/ui/notice-banner';
 import { ProfileAvatarButton } from '@/components/ui/profile-avatar-button';
+import { QuickAction } from '@/components/ui/quick-action';
 import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { colors, radius, spacing } from '@/constants/theme';
+import { useUnreadAlertCount } from '@/features/alerts/use-alerts';
 import { useAuth } from '@/features/auth/auth-context';
+import { AnimalFormModal } from '@/features/farm/animal-form-modal';
 import { useFarmData } from '@/features/farm/farm-context';
+import { OnboardingModal } from '@/features/farm/onboarding-modal';
 import { useLanguage } from '@/features/language/language-context';
 import {
   buildMilkSeries,
   collectCalendarEvents,
+  collectDueEvents,
   formatRupee,
   formatShortDate,
   offsetDateKey,
 } from '@/services/farm-data';
-import type { AnimalSpecies } from '@/types/farm';
+import { calendarEventTitle } from '@/utils/farm-events';
 
 const AVERAGE_RATE = 46;
 
 export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { state, addMilkEntry, addFeed, addAnimal, addHealthLog } = useFarmData();
+  const { state, addMilkEntry, addFeed, addHealthLog, clearSampleData } = useFarmData();
   const { language, t } = useLanguage();
+  const unreadAlerts = useUnreadAlertCount();
 
   const [rangeDays, setRangeDays] = useState<7 | 30>(7);
   const [stripIdx, setStripIdx] = useState(0);
   const [activeModal, setActiveModal] = useState<null | 'milk' | 'feed' | 'animal' | 'health'>(null);
+  const [confirmClearSample, setConfirmClearSample] = useState(false);
 
   // Quick-log Milk state
   const [milkLitres, setMilkLitres] = useState('');
@@ -47,13 +57,8 @@ export default function HomeScreen() {
   const [feedQty, setFeedQty] = useState('50');
   const [feedCost, setFeedCost] = useState('');
 
-  // Quick-add Animal state
-  const [earTag, setEarTag] = useState('');
-  const [animalName, setAnimalName] = useState('');
-  const [species, setSpecies] = useState<AnimalSpecies>('cow');
-  const [breed, setBreed] = useState('HF Cross');
-
   // Quick-log Health state
+  const [healthAnimalId, setHealthAnimalId] = useState('');
   const [symptoms, setSymptoms] = useState('');
   const [medicine, setMedicine] = useState('');
   const [vetFee, setVetFee] = useState('');
@@ -61,7 +66,7 @@ export default function HomeScreen() {
   const hour = new Date().getHours();
   const greetingText =
     hour < 12 ? t('goodMorning') : hour < 17 ? t('goodAfternoon') : t('goodEvening');
-  const firstName = user?.name?.split(' ')[0] ?? 'Farmer';
+  const firstName = user?.name?.split(' ')[0] ?? t('profileFallbackName');
   const todayKey = offsetDateKey(0);
 
   const milkSeries = useMemo(
@@ -77,6 +82,8 @@ export default function HomeScreen() {
   const todayPm = todayMilkRows.filter((m) => m.session === 'pm').reduce((s, r) => s + r.litres, 0);
   const todayTotal = todayAm + todayPm;
   const milkingCount = state.animals.filter((a) => a.status === 'milking').length;
+  const healthTarget =
+    state.animals.find((a) => a.id === healthAnimalId) ?? state.animals[0];
 
   const upcomingEvents = useMemo(
     () =>
@@ -85,6 +92,13 @@ export default function HomeScreen() {
         .slice(0, 3),
     [state, todayKey]
   );
+
+  const dueEvents = useMemo(() => {
+    const summary = collectDueEvents(state, todayKey);
+    const overdue = summary.overdue.slice(-3).reverse();
+    const dueSoon = summary.dueSoon.slice(0, 4);
+    return { overdue, dueSoon, total: summary.overdue.length + summary.dueSoon.length };
+  }, [state, todayKey]);
 
   const activeAlert = state.govtAlerts[stripIdx % Math.max(1, state.govtAlerts.length)];
   const alertTone =
@@ -123,32 +137,16 @@ export default function HomeScreen() {
     setActiveModal(null);
   }
 
-  function saveAnimal() {
-    if (!earTag.trim()) return;
-    addAnimal({
-      earTag: earTag.trim().toUpperCase(),
-      name: animalName.trim() || undefined,
-      species,
-      breed: breed.trim() || (species === 'cow' ? 'HF Cross' : 'Murrah'),
-      ageMonths: 36,
-      sex: 'female',
-      calvingCount: 1,
-      status: 'milking',
-    });
-    setEarTag('');
-    setAnimalName('');
-    setActiveModal(null);
-  }
-
   function saveHealth() {
-    const target = state.animals[0];
+    const target =
+      state.animals.find((a) => a.id === healthAnimalId) ?? state.animals[0];
     if (!target || !symptoms.trim()) return;
     addHealthLog({
       animalId: target.id,
       date: todayKey,
       symptoms: symptoms.trim(),
       illness: 'Observation',
-      medicine: medicine.trim() || 'Pending vet advice',
+      medicine: medicine.trim() || t('pendingVetAdvice'),
       vetFee: parseFloat(vetFee) || 0,
       behaviorChange: symptoms.trim(),
     });
@@ -166,10 +164,12 @@ export default function HomeScreen() {
           <AppText variant="caption" color={colors.textMuted}>
             {greetingText}
           </AppText>
-          <AppText variant="title">{firstName}</AppText>
+          <AppText variant="title" numberOfLines={1}>
+            {firstName}
+          </AppText>
           <View style={styles.villageRow}>
             <Ionicons name="location-outline" size={12} color={colors.textMuted} />
-            <AppText variant="caption" color={colors.textSecondary}>
+            <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.villageText}>
               {user?.farmName || state.farmerVillage}
             </AppText>
           </View>
@@ -177,15 +177,29 @@ export default function HomeScreen() {
         <View style={styles.headerActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Alerts"
+            accessibilityLabel={
+              unreadAlerts > 0 ? `${t('alerts')}, ${unreadAlerts}` : t('alerts')
+            }
             onPress={() => router.push('/alerts')}
+            hitSlop={4}
             style={({ pressed }) => [styles.bell, pressed && styles.pressed]}>
             <Ionicons name="notifications-outline" size={19} color={colors.text} />
-            {state.govtAlerts.length > 0 ? <View style={styles.bellDot} /> : null}
+            {unreadAlerts > 0 ? <View style={styles.bellDot} /> : null}
           </Pressable>
           <ProfileAvatarButton size={40} />
         </View>
       </View>
+
+      {state.isSampleData && state.onboardingComplete ? (
+        <NoticeBanner
+          title={t('sampleFarmTitle')}
+          message={t('sampleFarmDesc')}
+          tone="warning"
+          icon="flask-outline"
+          actionLabel={t('startFresh')}
+          onAction={() => setConfirmClearSample(true)}
+        />
+      ) : null}
 
       {/* Slim Government News & Alert strip */}
       {state.govtAlertsEnabled && activeAlert ? (
@@ -247,11 +261,14 @@ export default function HomeScreen() {
           <View>
             <AppText variant="subheading">{t('milkYield')}</AppText>
             <AppText variant="caption" color={colors.textMuted}>
-              {rangeDays === 7 ? 'Last 7 days' : 'Last 30 days'}
+              {rangeDays === 7 ? t('last7Days') : t('last30Days')}
             </AppText>
           </View>
           <View style={styles.rangeToggle}>
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: rangeDays === 7 }}
+              hitSlop={6}
               onPress={() => setRangeDays(7)}
               style={[styles.rangePill, rangeDays === 7 && styles.rangeActive]}>
               <AppText
@@ -261,6 +278,9 @@ export default function HomeScreen() {
               </AppText>
             </Pressable>
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: rangeDays === 30 }}
+              hitSlop={6}
               onPress={() => setRangeDays(30)}
               style={[styles.rangePill, rangeDays === 30 && styles.rangeActive]}>
               <AppText
@@ -283,28 +303,92 @@ export default function HomeScreen() {
         <AppText variant="smallStrong" color={colors.textSecondary}>
           {t('quickActions')}
         </AppText>
-        <View style={styles.actionsRow}>
-          {[
-            { key: 'milk' as const, icon: 'water-outline' as const, label: t('logMilk') },
-            { key: 'health' as const, icon: 'medkit-outline' as const, label: t('logHealth') },
-            { key: 'feed' as const, icon: 'nutrition-outline' as const, label: t('logFeed') },
-            { key: 'animal' as const, icon: 'add-outline' as const, label: t('addAnimal') },
-          ].map((act) => (
-            <Pressable
-              key={act.key}
-              accessibilityRole="button"
-              onPress={() => setActiveModal(act.key)}
-              style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}>
-              <View style={styles.actionCircle}>
-                <Ionicons name={act.icon} size={20} color={colors.primary} />
-              </View>
-              <AppText variant="caption" color={colors.text}>
-                {act.label}
-              </AppText>
-            </Pressable>
-          ))}
+        <View style={styles.actionsGrid}>
+          <QuickAction
+            compact
+            icon="water-outline"
+            title={t('logMilk')}
+            tone={colors.primary}
+            soft={colors.accentSoft}
+            onPress={() => setActiveModal('milk')}
+          />
+          <QuickAction
+            compact
+            icon="medkit-outline"
+            title={t('logHealth')}
+            tone={colors.high}
+            soft={colors.highSoft}
+            onPress={() => setActiveModal('health')}
+          />
+          <QuickAction
+            compact
+            icon="nutrition-outline"
+            title={t('logFeed')}
+            tone={colors.medium}
+            soft={colors.mediumSoft}
+            onPress={() => setActiveModal('feed')}
+          />
+          <QuickAction
+            compact
+            icon="add-circle-outline"
+            title={t('addAnimal')}
+            tone={colors.info}
+            soft={colors.infoSoft}
+            onPress={() => setActiveModal('animal')}
+          />
         </View>
       </View>
+
+      {/* Due & overdue */}
+      {dueEvents.total > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionRow}>
+            <AppText variant="smallStrong" color={colors.textSecondary}>
+              {t('dueAndOverdue')}
+            </AppText>
+            <Pressable onPress={() => router.push('/calendar')}>
+              <AppText variant="caption" color={colors.primary} style={styles.linkText}>
+                {t('viewCalendar')} →
+              </AppText>
+            </Pressable>
+          </View>
+          <Card padded={false} style={styles.agendaCard}>
+            {[...dueEvents.overdue, ...dueEvents.dueSoon].map((evt, idx) => (
+              <Pressable
+                key={evt.id}
+                accessibilityRole="button"
+                onPress={() => router.push('/calendar')}
+                style={[styles.agendaRow, idx > 0 && styles.rowBorder]}>
+                <View
+                  style={[
+                    styles.evtDot,
+                    {
+                      backgroundColor:
+                        evt.category === 'vaccine'
+                          ? colors.medium
+                          : evt.category === 'camp'
+                            ? colors.high
+                            : evt.category === 'breeding'
+                              ? colors.info
+                              : colors.accent,
+                    },
+                  ]}
+                />
+                <View style={styles.agendaText}>
+                  <AppText variant="smallStrong" numberOfLines={1}>
+                    {calendarEventTitle(evt, t)}
+                  </AppText>
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {formatShortDate(evt.date)}
+                    {evt.animalTag ? ` · ${evt.animalTag}` : ''}
+                  </AppText>
+                </View>
+                <DueBadge dateKey={evt.date} todayKey={todayKey} />
+              </Pressable>
+            ))}
+          </Card>
+        </View>
+      ) : null}
 
       {/* Upcoming calendar agenda preview */}
       <View style={styles.section}>
@@ -319,38 +403,56 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <Card padded={false} style={styles.agendaCard}>
-          {upcomingEvents.map((evt, idx) => (
+          {upcomingEvents.length === 0 ? (
             <Pressable
-              key={evt.id}
+              accessibilityRole="button"
               onPress={() => router.push('/calendar')}
-              style={[styles.agendaRow, idx > 0 && styles.rowBorder]}>
-              <View
-                style={[
-                  styles.evtDot,
-                  {
-                    backgroundColor:
-                      evt.category === 'vaccine'
-                        ? colors.medium
-                        : evt.category === 'camp'
-                          ? colors.high
-                          : evt.category === 'breeding'
-                            ? colors.info
-                            : colors.accent,
-                  },
-                ]}
-              />
+              style={styles.agendaRow}>
+              <View style={styles.agendaEmptyIcon}>
+                <Ionicons name="calendar-clear-outline" size={17} color={colors.textMuted} />
+              </View>
               <View style={styles.agendaText}>
-                <AppText variant="smallStrong" numberOfLines={1}>
-                  {evt.title}
-                </AppText>
+                <AppText variant="smallStrong">{t('nothingScheduledTitle')}</AppText>
                 <AppText variant="caption" color={colors.textMuted}>
-                  {formatShortDate(evt.date)}
-                  {evt.animalTag ? ` · ${evt.animalTag}` : ''}
+                  {t('nothingScheduledDesc')}
                 </AppText>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
             </Pressable>
-          ))}
+          ) : (
+            upcomingEvents.map((evt, idx) => (
+              <Pressable
+                key={evt.id}
+                onPress={() => router.push('/calendar')}
+                style={[styles.agendaRow, idx > 0 && styles.rowBorder]}>
+                <View
+                  style={[
+                    styles.evtDot,
+                    {
+                      backgroundColor:
+                        evt.category === 'vaccine'
+                          ? colors.medium
+                          : evt.category === 'camp'
+                            ? colors.high
+                            : evt.category === 'breeding'
+                              ? colors.info
+                              : colors.accent,
+                    },
+                  ]}
+                />
+                <View style={styles.agendaText}>
+                  <AppText variant="smallStrong" numberOfLines={1}>
+                    {calendarEventTitle(evt, t)}
+                  </AppText>
+                  <AppText variant="caption" color={colors.textMuted}>
+                    {formatShortDate(evt.date)}
+                    {evt.animalTag ? ` · ${evt.animalTag}` : ''}
+                  </AppText>
+                </View>
+                <DueBadge dateKey={evt.date} todayKey={todayKey} />
+              </Pressable>
+            ))
+          )}
         </Card>
       </View>
 
@@ -406,7 +508,7 @@ export default function HomeScreen() {
             />
           </View>
         </View>
-        <Button label="Save milk slip" onPress={saveMilk} fullWidth />
+        <Button label={t('saveMilkSlip')} onPress={saveMilk} fullWidth />
       </EntryModal>
 
       {/* Quick-Log Feed Modal */}
@@ -414,11 +516,11 @@ export default function HomeScreen() {
         visible={activeModal === 'feed'}
         title={t('feedExpenses')}
         onClose={() => setActiveModal(null)}>
-        <TextField label="Feed type" value={feedType} onChangeText={setFeedType} required />
+        <TextField label={t('feedType')} value={feedType} onChangeText={setFeedType} required />
         <View style={styles.twoCol}>
           <View style={styles.col}>
             <TextField
-              label="Quantity (kg)"
+              label={t('quantityKg')}
               value={feedQty}
               onChangeText={setFeedQty}
               keyboardType="decimal-pad"
@@ -426,7 +528,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.col}>
             <TextField
-              label="Cost (₹)"
+              label={t('cost')}
               value={feedCost}
               onChangeText={setFeedCost}
               placeholder="1500"
@@ -435,64 +537,78 @@ export default function HomeScreen() {
             />
           </View>
         </View>
-        <Button label="Save feed expense" onPress={saveFeed} fullWidth />
+        <Button label={t('saveFeedExpense')} onPress={saveFeed} fullWidth />
       </EntryModal>
 
       {/* Quick-Add Animal Modal */}
-      <EntryModal
+      <AnimalFormModal
         visible={activeModal === 'animal'}
-        title={t('addAnimal')}
-        onClose={() => setActiveModal(null)}>
-        <View style={styles.sessionToggle}>
-          <Pressable
-            onPress={() => setSpecies('cow')}
-            style={[styles.sessionBtn, species === 'cow' && styles.sessionActive]}>
-            <AppText
-              variant="smallStrong"
-              color={species === 'cow' ? colors.textInverse : colors.text}>
-              {t('cow')}
-            </AppText>
-          </Pressable>
-          <Pressable
-            onPress={() => setSpecies('buffalo')}
-            style={[styles.sessionBtn, species === 'buffalo' && styles.sessionActive]}>
-            <AppText
-              variant="smallStrong"
-              color={species === 'buffalo' ? colors.textInverse : colors.text}>
-              {t('buffalo')}
-            </AppText>
-          </Pressable>
-        </View>
-        <TextField
-          label="Ear tag number"
-          value={earTag}
-          onChangeText={setEarTag}
-          placeholder="TN-ER-0540"
-          autoCapitalize="characters"
-          required
-        />
-        <TextField label="Name (optional)" value={animalName} onChangeText={setAnimalName} placeholder="Nila" />
-        <TextField label="Breed" value={breed} onChangeText={setBreed} placeholder="HF Cross / Murrah" />
-        <Button label="Add to herd" onPress={saveAnimal} fullWidth />
-      </EntryModal>
+        onClose={() => setActiveModal(null)}
+      />
 
       {/* Quick-Log Health Modal */}
       <EntryModal
         visible={activeModal === 'health'}
         title={t('logHealth')}
-        subtitle={state.animals[0] ? `${state.animals[0].earTag} · ${state.animals[0].name ?? ''}` : undefined}
+        subtitle={
+          healthTarget
+            ? `${healthTarget.earTag}${healthTarget.name ? ` · ${healthTarget.name}` : ''}`
+            : undefined
+        }
         onClose={() => setActiveModal(null)}>
+        {state.animals.length === 0 ? (
+          <AppText variant="caption" color={colors.textMuted}>
+            {t('addAnimalFirst')}
+          </AppText>
+        ) : (
+          <View style={styles.animalPickRow}>
+            {state.animals.map((animal) => {
+              const selected = healthTarget?.id === animal.id;
+              return (
+                <Pressable
+                  key={animal.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setHealthAnimalId(animal.id)}
+                  style={[styles.animalPickPill, selected && styles.sessionActive]}>
+                  <AppText
+                    variant="caption"
+                    color={selected ? colors.textInverse : colors.text}>
+                    {animal.earTag}
+                    {animal.name ? ` · ${animal.name}` : ''}
+                  </AppText>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
         <TextField
-          label="Symptoms / behavior change"
+          label={t('symptoms')}
           value={symptoms}
           onChangeText={setSymptoms}
-          placeholder="Low feed intake, restless…"
+          placeholder={t('symptomsPlaceholder')}
           required
         />
-        <TextField label="Medicine given" value={medicine} onChangeText={setMedicine} placeholder="Optional" />
-        <TextField label="Vet fee (₹)" value={vetFee} onChangeText={setVetFee} keyboardType="decimal-pad" placeholder="0" />
-        <Button label="Save health note" onPress={saveHealth} fullWidth />
+        <TextField label={t('medicineGiven')} value={medicine} onChangeText={setMedicine} placeholder={t('optional')} />
+        <TextField label={t('vetFee')} value={vetFee} onChangeText={setVetFee} keyboardType="decimal-pad" placeholder="0" />
+        <Button label={t('addHealthNote')} onPress={saveHealth} fullWidth />
       </EntryModal>
+
+      <OnboardingModal />
+
+      <ConfirmDialog
+        visible={confirmClearSample}
+        title={t('clearSampleTitle')}
+        message={t('clearSampleMessage')}
+        confirmLabel={t('startFresh')}
+        cancelLabel={t('cancel')}
+        destructive
+        onCancel={() => setConfirmClearSample(false)}
+        onConfirm={() => {
+          clearSampleData();
+          setConfirmClearSample(false);
+        }}
+      />
     </Screen>
   );
 }
@@ -509,13 +625,18 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
   },
   headerText: {
+    flex: 1,
     gap: 1,
+    paddingRight: spacing.sm,
   },
   villageRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
     marginTop: 2,
+  },
+  villageText: {
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',
@@ -564,10 +685,12 @@ const styles = StyleSheet.create({
   },
   kpiRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   kpiCard: {
     flex: 1,
+    minWidth: 140,
     gap: 4,
   },
   chartCard: {
@@ -603,28 +726,10 @@ const styles = StyleSheet.create({
   linkText: {
     fontWeight: '700',
   },
-  actionsRow: {
+  actionsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: spacing.sm,
-  },
-  actionBtn: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.md,
-  },
-  actionCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   agendaCard: {
     paddingHorizontal: spacing.md,
@@ -634,6 +739,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     paddingVertical: spacing.md,
+    minHeight: 56,
+  },
+  agendaEmptyIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   rowBorder: {
     borderTopWidth: 1,
@@ -654,6 +768,8 @@ const styles = StyleSheet.create({
   },
   sessionBtn: {
     flex: 1,
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: spacing.sm,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -664,6 +780,21 @@ const styles = StyleSheet.create({
   sessionActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
+  },
+  animalPickRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  animalPickPill: {
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   twoCol: {
     flexDirection: 'row',

@@ -11,11 +11,13 @@ import { Screen } from '@/components/ui/screen';
 import { TextField } from '@/components/ui/text-field';
 import { IS_DEMO_MODE } from '@/constants/config';
 import { colors, spacing } from '@/constants/theme';
+import { useLanguage } from '@/features/language/language-context';
 import { requestPasswordReset } from '@/services/auth-service';
 import { getErrorMessage } from '@/utils/errors';
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [identifier, setIdentifier] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -24,7 +26,7 @@ export default function ForgotPasswordScreen() {
   async function handleSubmit() {
     setError(null);
     if (!identifier.trim()) {
-      setError('Enter the email or username for your account.');
+      setError(t('identifierRequired'));
       return;
     }
     setSubmitting(true);
@@ -41,9 +43,9 @@ export default function ForgotPasswordScreen() {
   return (
     <Screen scroll>
       <View style={styles.header}>
-        <AppText variant="title">Password recovery</AppText>
+        <AppText variant="title">{t('forgotPasswordTitle')}</AppText>
         <AppText variant="small" color={colors.textSecondary}>
-          Recover access to your PathoTrace account.
+          {t('forgotPasswordSubtitle')}
         </AppText>
       </View>
 
@@ -54,20 +56,19 @@ export default function ForgotPasswordScreen() {
               <Ionicons name="lock-open-outline" size={24} color={colors.primary} />
             </View>
             <AppText variant="subheading" center>
-              Recovery is unavailable in demo mode
+              {t('recoveryUnavailableTitle')}
             </AppText>
             <AppText variant="small" color={colors.textSecondary} center>
-              This build is not connected to the PathoTrace authentication service, so password
-              reset emails cannot be sent. Use one of the demo accounts on the sign-in screen.
+              {t('recoveryUnavailableMessage')}
             </AppText>
             <Button
-              label="Back to sign in"
+              label={t('backToSignIn')}
               variant="secondary"
               onPress={() => router.replace('/login')}
             />
           </Card>
           <NoticeBanner
-            message="When a verified backend is connected, this screen will submit a password-reset request to the recovery endpoint."
+            message={t('recoveryBackendNotice')}
             tone="info"
           />
         </>
@@ -79,22 +80,21 @@ export default function ForgotPasswordScreen() {
                 <Ionicons name="mail-outline" size={24} color={colors.primary} />
               </View>
               <AppText variant="subheading" center>
-                Request received
+                {t('requestReceived')}
               </AppText>
               <AppText variant="small" color={colors.textSecondary} center>
-                If the account exists, the backend will send a recovery message. Follow the
-                instructions in that message.
+                {t('requestReceivedMessage')}
               </AppText>
-              <Button label="Back to sign in" onPress={() => router.replace('/login')} />
+              <Button label={t('backToSignIn')} onPress={() => router.replace('/login')} />
             </>
           ) : (
             <>
               {error ? <NoticeBanner message={error} tone="danger" /> : null}
               <TextField
-                label="Email or username"
+                label={t('emailOrUsername')}
                 value={identifier}
                 onChangeText={setIdentifier}
-                placeholder="you@example.com"
+                placeholder={t('emailPlaceholder')}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"
@@ -102,13 +102,13 @@ export default function ForgotPasswordScreen() {
                 required
               />
               <Button
-                label="Request password reset"
+                label={t('requestPasswordReset')}
                 onPress={() => void handleSubmit()}
                 loading={submitting}
                 fullWidth
               />
               <Button
-                label="Back to sign in"
+                label={t('backToSignIn')}
                 variant="ghost"
                 onPress={() => router.replace('/login')}
               />

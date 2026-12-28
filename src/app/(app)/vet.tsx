@@ -5,13 +5,15 @@ import { StyleSheet, View } from 'react-native';
 import { CowListItem } from '@/components/cow-list-item';
 import { AppHeader } from '@/components/ui/app-header';
 import { AppText } from '@/components/ui/app-text';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { DemoModeBanner, NoticeBanner } from '@/components/ui/notice-banner';
 import { Screen } from '@/components/ui/screen';
-import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
+import { EmptyState, LoadingState } from '@/components/ui/states';
 import { colors, spacing } from '@/constants/theme';
 import { useAuth } from '@/features/auth/auth-context';
-import { useAllCows } from '@/features/herd/use-herd';
+import { useLanguage } from '@/features/language/language-context';
+import { useFarmCows } from '@/features/farm/use-farm-cows';
 import { countRisk, riskWeight } from '@/utils/risk';
 import { relativeTime } from '@/utils/format';
 import { canAccessVetWorkspace } from '@/utils/permissions';
@@ -19,28 +21,31 @@ import { canAccessVetWorkspace } from '@/utils/permissions';
 export default function VetWorkspaceScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const query = useAllCows();
+  const { cows, loaded } = useFarmCows();
+  const { t, language } = useLanguage();
 
   const assigned = useMemo(() => {
-    const cows = query.data?.data ?? [];
     const ids = user?.assignedCowIds;
-    if (!ids) return [...cows].sort((a, b) => riskWeight(b.riskStatus) - riskWeight(a.riskStatus));
-    return cows
-      .filter((cow) => ids.includes(cow.id) || ids.includes(cow.tagId))
-      .sort((a, b) => riskWeight(b.riskStatus) - riskWeight(a.riskStatus));
-  }, [query.data, user?.assignedCowIds]);
+    const matched = ids?.length
+      ? cows.filter((cow) => ids.includes(cow.id) || ids.includes(cow.tagId))
+      : cows;
+    // Local farm notebooks do not carry backend assignments; fall back to the
+    // local herd when none of the server-side ids exist on this device.
+    const visible = ids?.length && matched.length === 0 ? cows : matched;
+    return [...visible].sort((a, b) => riskWeight(b.riskStatus) - riskWeight(a.riskStatus));
+  }, [cows, user?.assignedCowIds]);
 
   const counts = countRisk(assigned);
 
   if (!canAccessVetWorkspace(user)) {
     return (
       <Screen>
-        <AppHeader title="Veterinary workspace" showBack />
+        <AppHeader title={t('vetWorkspace')} showBack />
         <EmptyState
           icon="lock-closed-outline"
-          title="Veterinarian access only"
-          message="This workspace is available to authorized veterinarian accounts."
-          actionLabel="Back to home"
+          title={t('vetAccessTitle')}
+          message={t('vetAccessMessage')}
+          actionLabel={t('backToHome')}
           onAction={() => router.replace('/home')}
         />
       </Screen>
@@ -48,24 +53,22 @@ export default function VetWorkspaceScreen() {
   }
 
   return (
-    <Screen scroll refreshing={query.isRefetching} onRefresh={() => void query.refetch()}>
+    <Screen scroll>
       <AppHeader
-        title="Veterinary workspace"
-        subtitle="Assigned cattle and professional observations"
+        title={t('vetWorkspaceTitle')}
+        subtitle={t('vetSubtitle')}
         showBack
       />
 
       <DemoModeBanner compact />
 
-      {query.isLoading ? (
-        <LoadingState message="Loading assigned cattle…" />
-      ) : query.isError ? (
-        <ErrorState error={query.error} onRetry={() => void query.refetch()} />
+      {!loaded ? (
+        <LoadingState message={t('loadingCattle')} />
       ) : assigned.length === 0 ? (
         <EmptyState
           icon="medkit-outline"
-          title="No assigned cattle"
-          message="Cattle assigned to your account will appear here. Ask an administrator if you expect to see animals."
+          title={t('noAssignedCattle')}
+          message={t('noAssignedMessage')}
         />
       ) : (
         <>
@@ -73,7 +76,7 @@ export default function VetWorkspaceScreen() {
             <View style={styles.summaryItem}>
               <AppText variant="heading">{assigned.length}</AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Assigned animals
+                {t('assignedAnimals')}
               </AppText>
             </View>
             <View style={styles.divider} />
@@ -82,7 +85,7 @@ export default function VetWorkspaceScreen() {
                 {counts.high}
               </AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                High risk
+                {t('highRisk')}
               </AppText>
             </View>
             <View style={styles.divider} />
@@ -91,21 +94,21 @@ export default function VetWorkspaceScreen() {
                 {counts.medium}
               </AppText>
               <AppText variant="caption" color={colors.textSecondary}>
-                Medium risk
+                {t('mediumRisk')}
               </AppText>
             </View>
           </Card>
 
           <NoticeBanner
-            message="Open an animal profile to review assessment history and add a professional observation. Only authorized veterinarian accounts can submit observations."
+            message={t('vetNotice')}
             tone="info"
             style={styles.notice}
           />
 
           <View style={styles.listHeader}>
-            <AppText variant="subheading">Assigned cattle</AppText>
+            <AppText variant="subheading">{t('assignedCattle')}</AppText>
             <AppText variant="caption" color={colors.textMuted}>
-              Sorted by risk priority
+              {t('sortedByRisk')}
             </AppText>
           </View>
 
@@ -117,14 +120,23 @@ export default function VetWorkspaceScreen() {
                 onPress={() => router.push({ pathname: '/cow/[id]', params: { id: cow.id } })}
                 subtitle={`${cow.breed}${
                   cow.lastAssessmentAt
-                    ? ` · assessed ${relativeTime(cow.lastAssessmentAt)}`
-                    : ' · not assessed'
+                    ? ` · ${t('assessed')} ${relativeTime(cow.lastAssessmentAt, undefined, language)}`
+                    : ` · ${t('notAssessed')}`
                 }`}
               />
             ))}
           </View>
         </>
       )}
+
+      <Button
+        label={t('openFarmDashboard')}
+        icon="home-outline"
+        variant="secondary"
+        onPress={() => router.push('/home')}
+        fullWidth
+        style={styles.dashboardBtn}
+      />
     </Screen>
   );
 }
@@ -160,5 +172,8 @@ const styles = StyleSheet.create({
   },
   list: {
     gap: spacing.sm,
+  },
+  dashboardBtn: {
+    marginTop: spacing.xl,
   },
 });

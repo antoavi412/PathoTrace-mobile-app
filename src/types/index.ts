@@ -3,7 +3,7 @@ export type UserRole = 'farmer' | 'veterinarian' | 'cooperative';
 export type RiskCategory = 'low' | 'medium' | 'high';
 export type CowRiskStatus = RiskCategory | 'unknown';
 
-export type DataSource = 'network' | 'cache' | 'demo';
+export type DataSource = 'network' | 'cache' | 'demo' | 'local';
 
 export interface Resource<T> {
   data: T;
